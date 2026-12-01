@@ -1,0 +1,70 @@
+#!/bin/bash
+# Build the Fedora-Pop remix ISO INSIDE a Fedora 45 container.
+# Run from the host (Pop!_OS) — needs podman, no host root required.
+#
+#   ./scripts/build-in-fedora.sh
+#
+# Output: build/Fedora-Pop-45-x86_64.iso
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$HERE"
+
+IMAGE="${FEDORA_IMAGE:-registry.fedoraproject.org/fedora:45}"
+OUT="build/Fedora-Pop-45.iso"
+mkdir -p build
+
+echo ">> Container image : $IMAGE"
+echo ">> Output ISO     : $OUT"
+
+podman run --rm --privileged \
+  --device /dev/loop-control \
+  -v "$HERE":/work:Z \
+  -w /work \
+  "$IMAGE" \
+  bash -lc '
+    set -eux
+
+    # livecd-creator needs loop devices for the ext3 filesystem image.
+    [ -e /dev/loop-control ] || mknod -m 0600 /dev/loop-control c 10 237 || true
+    for i in $(seq 0 15); do
+        [ -e "/dev/loop$i" ] || mknod -m 0660 "/dev/loop$i" b 7 "$i" || true
+    done
+
+    # Toolchain: livecd-creator consumes the kickstart and emits a live ISO.
+    dnf install -y \
+        livecd-tools \
+        lorax lorax-templates-generic \
+        syslinux grub2-efi-x64 grub2-efi-x64-cdboot shim-x64 \
+        xorriso rsync squashfs-tools \
+        anaconda-live anaconda dracut-live \
+        glibc-langpack-en
+
+    # Workaround for livecd-tools issue #258: os.path.ismount() cannot detect
+    # bind mounts on the same filesystem, so /sys/fs/selinux and the dnf cache
+    # are never unmounted -> "leaked a reference" error. Patch it to use
+    # `mountpoint`, which detects bind mounts correctly.
+    python3 /work/scripts/patch-imgcreate.py
+    python3 /work/scripts/patch-rpm-trust.py
+
+    # The fresh installroot has no RPM signing key, so the rpm transaction test
+    # fails with NOKEY. patch-rpm-trust.py imports the Fedora GPG key into the
+    # installroot and keeps signature checking enabled (does not weaken the ISO).
+
+    # The kickstart applies the overlay from /run/install/repo/overlay.
+    # livecd-creator bind-mounts the build repo there during %post.
+    mkdir -p /run/install/repo
+    cp -a /work/overlay /run/install/repo/overlay
+
+    mkdir -p /work/build
+    cd /work/build
+    livecd-creator \
+        --config=/work/kickstart/fedora-pop.ks \
+        --fslabel=Fedora-Pop-45 \
+        --flat-squashfs \
+        --cache=/work/build/cache
+
+    echo ">> Build complete"
+  '
+
+echo ">> Done. ISO at: $OUT"

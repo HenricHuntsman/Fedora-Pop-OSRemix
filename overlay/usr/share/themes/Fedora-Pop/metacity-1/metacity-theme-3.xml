@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<metacity_theme>
+  <info>
+    <name>Fedora Pop</name>
+    <author>Fedora Project / Adapted for Pop!_OS</author>
+    <copyright>GPL</copyright>
+    <date>2024</date>
+    <description>Fedora Workstation window theme adapted for Pop!_OS</description>
+  </info>
+
+  <frame_geometry name="fedora-pop" has_title="true" rounded_top_left="false" rounded_top_right="false" rounded_bottom_left="false" rounded_bottom_right="false">
+    <distance name="left_width" value="1"/>
+    <distance name="right_width" value="1"/>
+    <distance name="bottom_height" value="1"/>
+    <distance name="title_vertical_pad" value="6"/>
+    <border name="title_border" left="0" right="0" top="0" bottom="0"/>
+    <border name="button_border" left="3" right="3" top="3" bottom="3"/>
+  </frame_geometry>
+
+  <frame_style name="fedora-pop" geometry="fedora-pop">
+    <piece position="top_left" color="bg"/>
+    <piece position="top" color="bg"/>
+    <piece position="top_right" color="bg"/>
+    <piece position="left" color="bg"/>
+    <piece position="right" color="bg"/>
+    <piece position="bottom_left" color="bg"/>
+    <piece position="bottom" color="bg"/>
+    <piece position="bottom_right" color="bg"/>
+  </frame_style>
+
+  <window type="normal" style_set="fedora-pop"/>
+  <window type="dialog" style_set="fedora-pop"/>
+  <window type="modal_dialog" style_set="fedora-pop"/>
+  <window type="menu" style_set="fedora-pop"/>
+  <window type="utility" style_set="fedora-pop"/>
+  <window type="border" style_set="fedora-pop"/>
+</metacity_theme>

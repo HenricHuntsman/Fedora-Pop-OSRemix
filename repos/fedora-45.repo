@@ -1,0 +1,13 @@
+[fedora]
+name=Fedora 45
+metalink=https://mirrors.fedoraproject.org/metalink?repo=fedora-45&arch=x86_64
+enabled=1
+gpgcheck=1
+gpgkey=file:///usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary
+
+[updates]
+name=Fedora 45 Updates
+metalink=https://mirrors.fedoraproject.org/metalink?repo=updates-released-f45&arch=x86_64
+enabled=1
+gpgcheck=1
+gpgkey=file:///usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary

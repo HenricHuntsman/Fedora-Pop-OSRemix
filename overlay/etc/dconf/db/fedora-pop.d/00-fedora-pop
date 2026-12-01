@@ -1,0 +1,22 @@
+# System-wide dconf defaults for the Fedora-Pop look
+[org/gnome/desktop/interface]
+gtk-theme='Fedora-Pop'
+icon-theme='Fedora-Pop'
+cursor-theme='Fedora-Pop'
+color-scheme='prefer-dark'
+font-name='Adwaita Sans 11'
+monospace-font-name='Adwaita Mono 11'
+
+[org/gnome/desktop/wm/preferences]
+button-layout='close,minimize,maximize:'
+
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/f45/default/f45-01-day.jxl'
+picture-uri-dark='file:///usr/share/backgrounds/f45/default/f45-01-night.jxl'
+picture-options='zoom'
+
+[org/gnome/desktop/sound]
+theme-name='freedesktop'
+
+[org/gnome/desktop/datetime]
+automatic-timezone=true

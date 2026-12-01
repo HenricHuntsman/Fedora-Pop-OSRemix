@@ -1,0 +1,40 @@
+#!/bin/bash
+# Fedora-Pop first-run setup
+# Runs once on the installed system to finalize the Pop look on Fedora.
+set -e
+
+LOG=/var/log/fedora-pop-setup.log
+exec > >(tee "$LOG") 2>&1
+echo "[fedora-pop-setup] $(date)"
+
+TARGET_USER="${SUDO_USER:-${1:-pop}}"
+HOME_DIR="/home/$TARGET_USER"
+
+# 1. Apply GTK/GNOME defaults for the target user
+if [ -d "$HOME_DIR" ]; then
+    sudo -u "$TARGET_USER" bash -c '
+        gsettings set org.gnome.desktop.interface gtk-theme "Fedora-Pop" || true
+        gsettings set org.gnome.desktop.interface icon-theme "Fedora-Pop" || true
+        gsettings set org.gnome.desktop.interface cursor-theme "Fedora-Pop" || true
+        gsettings set org.gnome.desktop.interface color-scheme "prefer-dark" || true
+        gsettings set org.gnome.desktop.interface font-name "Adwaita Sans 11" || true
+        gsettings set org.gnome.desktop.interface monospace-font-name "Adwaita Mono 11" || true
+        gsettings set org.gnome.desktop.background picture-uri "file:///usr/share/backgrounds/f45/default/f45-01-day.jxl" || true
+        gsettings set org.gnome.desktop.background picture-uri-dark "file:///usr/share/backgrounds/f45/default/f45-01-night.jxl" || true
+        gsettings set org.gnome.desktop.sound theme-name "freedesktop" || true
+        gsettings set org.gnome.desktop.wm.preferences button-layout "close,minimize,maximize:" || true
+    ' || true
+fi
+
+# 2. Enable Flatpak + Flathub
+flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo || true
+
+# 3. Apply the Fedora-Pop flatpak theme overrides
+if [ -x /usr/bin/fedora-pop-flatpak ]; then
+    sudo -u "$TARGET_USER" /usr/bin/fedora-pop-flatpak || true
+fi
+
+# 4. Mark setup complete
+touch /var/lib/fedora-pop-setup.done
+systemctl disable fedora-pop-setup.service || true
+echo "[fedora-pop-setup] done"

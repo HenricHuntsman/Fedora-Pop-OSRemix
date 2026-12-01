@@ -1,0 +1,3 @@
+# dconf profile for the GDM greeter
+user-db:user
+system-db:gdm

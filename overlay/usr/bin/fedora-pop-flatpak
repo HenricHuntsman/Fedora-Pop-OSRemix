@@ -1,0 +1,20 @@
+#!/bin/bash
+# Apply Fedora-Pop theme to Flatpak apps (Fedora base, Adwaita look)
+THEME_NAME="Adwaita"
+ICON_THEME="Adwaita"
+
+flatpak override --filesystem=xdg-config/gtk-3.0:ro \
+                 --filesystem=xdg-config/gtk-4.0:ro \
+                 --filesystem=xdg-data/themes:ro \
+                 --env=GTK_THEME=$THEME_NAME \
+                 --env=ICON_THEME=$ICON_THEME 2>/dev/null || true
+
+for app in $(flatpak list --app --columns=application 2>/dev/null); do
+    flatpak override --user "$app" \
+        --filesystem=xdg-config/gtk-3.0:ro \
+        --filesystem=xdg-config/gtk-4.0:ro \
+        --filesystem=xdg-data/themes:ro \
+        --env=GTK_THEME=$THEME_NAME \
+        --env=ICON_THEME=$ICON_THEME 2>/dev/null || true
+done
+exit 0

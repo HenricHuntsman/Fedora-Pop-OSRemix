@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Fedora-Pop Theme
+Comment=Apply the Fedora-Pop desktop look
+Exec=/usr/bin/fedora-pop-theme
+X-GNOME-Autostart-enabled=true
+Terminal=false

@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Regression guard for the Alpha 002 installer fixes.
+# Fails if the two confirmed Anaconda blockers reappear:
+#   1. liveimg source must point at the real live mount (/run/initramfs/live),
+#      not the non-existent /run/install/repo.
+#   2. a 1 MiB biosboot partition must exist for BIOS+GPT installs.
+# Also guards the fedora-pop-setup.service ordering-cycle fix.
+set -u
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+KS="$HERE/overlay/usr/share/fedora-pop/install.ks"
+SVC="$HERE/overlay/etc/systemd/system/fedora-pop-setup.service"
+rc=0
+fail() { echo "[FAIL] $*"; rc=1; }
+ok()   { echo "[ OK ] $*"; }
+
+# 1. liveimg source path
+if grep -q 'liveimg --url=file:///run/initramfs/live/LiveOS/squashfs.img' "$KS" 2>/dev/null; then
+    ok "liveimg points at /run/initramfs/live/LiveOS/squashfs.img"
+else
+    fail "liveimg source is not the verified live mount path"
+fi
+if grep -q '/run/install/repo/LiveOS/squashfs.img' "$KS" 2>/dev/null; then
+    fail "liveimg still references the non-existent /run/install/repo path"
+fi
+
+# 2. biosboot partition
+if grep -Eq '^part biosboot --fstype=biosboot --size=1 --ondisk=vda' "$KS" 2>/dev/null; then
+    ok "biosboot partition present for BIOS+GPT"
+else
+    fail "missing 'part biosboot --fstype=biosboot --size=1 --ondisk=vda'"
+fi
+
+# 3. setup service ordering cycle
+if grep -E '^[[:space:]]*After=.*graphical\.target' "$SVC" 2>/dev/null | grep -qv '^[[:space:]]*#'; then
+    fail "fedora-pop-setup.service still orders After=graphical.target (ordering cycle)"
+else
+    ok "fedora-pop-setup.service has no graphical.target ordering cycle"
+fi
+
+if [ "$rc" -eq 0 ]; then
+    echo "RESULT: PASS"
+else
+    echo "RESULT: FAIL"
+fi
+exit "$rc"

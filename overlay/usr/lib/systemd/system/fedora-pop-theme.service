@@ -1,0 +1,12 @@
+[Unit]
+Description=Fedora-Pop theme applier (session)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/fedora-pop-theme
+RemainAfterExit=no
+
+[Install]
+WantedBy=graphical-session.target

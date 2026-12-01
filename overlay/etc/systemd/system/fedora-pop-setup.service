@@ -1,0 +1,17 @@
+[Unit]
+Description=Fedora-Pop first-run setup
+ConditionPathExists=!/var/lib/fedora-pop-setup.done
+# Do NOT order After=graphical.target here: combined with WantedBy=multi-user.target
+# that forms an ordering cycle (graphical.target -> ... -> fedora-pop-setup ->
+# graphical.target) which systemd breaks by skipping this unit. The setup only
+# needs the network (for the flathub remote) and writes dconf/gsettings defaults.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/fedora-pop-setup
+RemainAfterExit=no
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,21 @@
+#!/bin/bash
+# Fedora-Pop theme applier (runs at graphical login for the session user)
+# Applies the Pop-styled Adwaita theme, icons, cursors, fonts, wallpaper.
+set -e
+USER_ID="$(id -u)"
+
+gsettings set org.gnome.desktop.interface gtk-theme "Fedora-Pop" 2>/dev/null || true
+gsettings set org.gnome.desktop.interface icon-theme "Fedora-Pop" 2>/dev/null || true
+gsettings set org.gnome.desktop.interface cursor-theme "Fedora-Pop" 2>/dev/null || true
+gsettings set org.gnome.desktop.interface font-name "Adwaita Sans 11" 2>/dev/null || true
+gsettings set org.gnome.desktop.interface monospace-font-name "Adwaita Mono 11" 2>/dev/null || true
+gsettings set org.gnome.desktop.interface color-scheme "prefer-dark" 2>/dev/null || true
+gsettings set org.gnome.desktop.wm.preferences button-layout "close,minimize,maximize:" 2>/dev/null || true
+
+# Wallpaper (day/night)
+gsettings set org.gnome.desktop.background picture-uri "file:///usr/share/backgrounds/f45/default/f45-01-day.jxl" 2>/dev/null || true
+gsettings set org.gnome.desktop.background picture-uri-dark "file:///usr/share/backgrounds/f45/default/f45-01-night.jxl" 2>/dev/null || true
+
+# Apply flatpak overrides once per session
+[ -x /usr/bin/fedora-pop-flatpak ] && /usr/bin/fedora-pop-flatpak 2>/dev/null || true
+exit 0

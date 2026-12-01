@@ -1,0 +1,60 @@
+# Fedora-Pop — a complete Fedora + Pop!_OS remix
+
+A full OS remake: **Fedora 45 Workstation base** with the **Pop!_OS look and
+feel** (Adwaita/Fedora theming, Pop layout, wallpapers, fonts, first-run setup).
+Built entirely from a kickstart + a filesystem overlay, so every file is
+reproducible.
+
+## What's inside
+
+```
+Fedora-Pop-OSRemix/
+├── kickstart/
+│   └── fedora-pop.ks          # base, packages, user, overlay application
+├── overlay/                   # the "every file" layer copied into the rootfs
+│   ├── etc/                   # os-release, hostname, hosts, issue, dconf defaults, skel
+│   ├── usr/bin/               # fedora-pop-setup / -theme / -flatpak
+│   └── usr/share/             # icons, cursors, wallpapers, sounds, plymouth, themes
+├── scripts/
+│   ├── build-on-host.sh       # run this (installs podman if needed)
+│   └── build-in-fedora.sh     # runs livecd-creator inside a Fedora 45 container
+└── build/                     # output ISO lands here
+```
+
+## Build the ISO
+
+On this Pop!_OS machine (needs ~15 GB free, 1.7 TB available):
+
+```bash
+cd ~/Fedora-Pop-OSRemix
+./scripts/build-on-host.sh
+# -> build/Fedora-Pop-45-x86_64.iso
+```
+
+The first run pulls the Fedora 45 container image and the package set, so it
+takes a while. The ISO is written to `build/`.
+
+## Install it
+
+1. Flash the ISO to USB: `sudo dd if=build/Fedora-Pop-45-x86_64.iso of=/dev/sdX bs=4M status=progress`
+2. Boot the USB, install to disk.
+3. First boot runs `fedora-pop-setup` once (theme, flatpak, fonts), then the
+   desktop comes up in the Fedora-Pop look.
+
+## How the "new OS" is defined
+
+- **Base**: Fedora 45 Workstation (`@^workstation-product-environment`).
+- **Look**: Adwaita (Fedora default) + Pop button layout, dark scheme, Fedora 45
+  day/night wallpapers, Adwaita Sans/Mono, freedesktop sounds, charge plymouth.
+- **Apps**: GNOME core + COSMIC (Pop's desktop apps) + Pop utilities.
+- **Defaults**: system gsettings via `/etc/dconf/db/fedora-pop`, seeded into
+  `/etc/skel` and the `pop` user.
+- **First run**: `fedora-pop-setup.service` (oneshot) finalizes per-user state.
+
+## Notes / limits
+
+- Building a Fedora ISO requires the Fedora toolchain (`livecd-creator`,
+  `lorax`, `rpm`, `dnf`) which is **not** on Pop!_OS, hence the container build.
+- The overlay is applied by the kickstart `%post` from
+  `/run/install/repo/overlay`.
+- `rootpw --lock` and `user pop/pop` are placeholders — change before shipping.

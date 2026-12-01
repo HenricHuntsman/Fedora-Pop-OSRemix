@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/org/gnome/shell/theme">
+    <file>theme/gnome-shell.css</file>
+    <file>theme/gnome-shell-dark.css</file>
+    <file>theme/gnome-shell-high-contrast.css</file>
+    <file>theme/pad-osd.css</file>
+    <file>theme/calendar-today.svg</file>
+    <file>theme/calendar-today-light.svg</file>
+    <file>theme/gnome-shell-start.svg</file>
+    <file>theme/workspace-placeholder.svg</file>
+  </gresource>
+</gresources>

@@ -1,0 +1,12 @@
+# Generated build artifacts (large, reproducible)
+build/
+*.iso
+*.qcow2
+*.qcow2.sha256
+*.zip
+*.log.gz
+*.ppm
+
+# Local caches / editor
+.cache/
+*.swp

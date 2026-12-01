@@ -1,0 +1,14 @@
+NAME="DragonNova OS"
+VERSION="45 (DragonNova Alpha)"
+ID=dragonnova_os
+ID_LIKE="fedora"
+VERSION_ID=45
+VARIANT="Workstation (DragonNova Remix)"
+PRETTY_NAME="DragonNova OS 45 (DragonNova Alpha)"
+ANSI_COLOR="0;38;2;100;149;237"
+CPE_NAME="cpe:/o:dragnovaos:dragnova:45"
+HOME_URL="https://dragonnova-os.example/"
+BUG_REPORT_URL="https://github.com/dragonnova-os/dragonnova-os/issues"
+SUPPORT_URL="https://dragonnova-os.example/support/"
+LOGO=dragonnova-os-logo
+DEFAULT_HOSTNAME="dragonnova-os"

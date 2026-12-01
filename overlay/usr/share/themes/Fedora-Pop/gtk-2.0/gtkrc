@@ -1,0 +1,72 @@
+# Fedora Pop GTK 2.0 Theme
+# Based on Fedora's Adwaita GTK 2 theme
+
+gtk-theme-name = "Fedora-Pop"
+gtk-icon-theme-name = "Fedora-Pop"
+gtk-font-name = "Adwaita Sans 11"
+gtk-cursor-theme-name = "Fedora-Pop"
+gtk-cursor-theme-size = 24
+gtk-toolbar-style = GTK_TOOLBAR_ICONS
+gtk-toolbar-icon-size = GTK_ICON_SIZE_LARGE_TOOLBAR
+gtk-button-images = 1
+gtk-menu-images = 1
+gtk-enable-event-sounds = 1
+gtk-enable-input-feedback-sounds = 1
+gtk-xft-antialias = 1
+gtk-xft-hinting = 1
+gtk-xft-hintstyle = "hintslight"
+gtk-xft-rgba = "rgb"
+
+style "fedora-pop-default" {
+  fg[NORMAL] = "#2e3436"
+  fg[PRELIGHT] = "#2e3436"
+  fg[ACTIVE] = "#2e3436"
+  fg[SELECTED] = "#ffffff"
+  fg[INSENSITIVE] = "#929595"
+
+  bg[NORMAL] = "#f6f5f4"
+  bg[PRELIGHT] = "#f6f5f4"
+  bg[ACTIVE] = "#dfdcd8"
+  bg[SELECTED] = "#3584e4"
+  bg[INSENSITIVE] = "#faf9f8"
+
+  base[NORMAL] = "#ffffff"
+  base[PRELIGHT] = "#ffffff"
+  base[ACTIVE] = "#f6f5f4"
+  base[SELECTED] = "#3584e4"
+  base[INSENSITIVE] = "#faf9f8"
+
+  text[NORMAL] = "#2e3436"
+  text[PRELIGHT] = "#2e3436"
+  text[ACTIVE] = "#2e3436"
+  text[SELECTED] = "#ffffff"
+  text[INSENSITIVE] = "#929595"
+}
+
+style "fedora-pop-dark" {
+  fg[NORMAL] = "#eeeeec"
+  fg[PRELIGHT] = "#eeeeec"
+  fg[ACTIVE] = "#eeeeec"
+  fg[SELECTED] = "#ffffff"
+  fg[INSENSITIVE] = "#919190"
+
+  bg[NORMAL] = "#2e3436"
+  bg[PRELIGHT] = "#383e40"
+  bg[ACTIVE] = "#424749"
+  bg[SELECTED] = "#539fde"
+  bg[INSENSITIVE] = "#2e3436"
+
+  base[NORMAL] = "#2e3436"
+  base[PRELIGHT] = "#383e40"
+  base[ACTIVE] = "#424749"
+  base[SELECTED] = "#539fde"
+  base[INSENSITIVE] = "#2e3436"
+
+  text[NORMAL] = "#eeeeec"
+  text[PRELIGHT] = "#eeeeec"
+  text[ACTIVE] = "#eeeeec"
+  text[SELECTED] = "#ffffff"
+  text[INSENSITIVE] = "#919190"
+}
+
+class "GtkWidget" style "fedora-pop-default"

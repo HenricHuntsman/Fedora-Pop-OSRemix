@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Fedora-Pop Autoinstall
+Comment=Run Anaconda automatically when fedora-pop.install=1 is on the kernel cmdline
+Exec=/usr/bin/fedora-pop-autoinstall
+X-GNOME-Autostart-enabled=true
+Terminal=false

@@ -1,0 +1,11 @@
+# Fedora-Pop GDM login screen defaults
+[org/gnome/login-screen]
+logo='/usr/share/pixmaps/fedora-pop-logo.png'
+banner-message-enable=true
+banner-message-text='Fedora-Pop 45 — Welcome'
+disable-user-list=false
+
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/fedora-pop/login.webp'
+picture-uri-dark='file:///usr/share/backgrounds/fedora-pop/login.webp'
+picture-options='zoom'

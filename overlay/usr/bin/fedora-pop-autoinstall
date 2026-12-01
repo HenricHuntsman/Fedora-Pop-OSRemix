@@ -1,0 +1,12 @@
+#!/bin/bash
+# Gated automated installer: runs only when the kernel cmdline contains
+# fedora-pop.install=1. Normal live boots are unaffected.
+exec >>/var/log/fedora-pop-autoinstall.log 2>&1
+echo "[autoinstall] $(date) cmdline: $(cat /proc/cmdline)"
+if ! grep -q 'fedora-pop.install=1' /proc/cmdline; then
+    echo "[autoinstall] not requested, exiting"
+    exit 0
+fi
+echo "[autoinstall] requested; waiting for session/network"
+sleep 8
+exec sudo anaconda --autostep --kickstart /usr/share/fedora-pop/install.ks

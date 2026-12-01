@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Fedora Pop
+Comment=Fedora Workstation theme adapted for Pop!_OS
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=Fedora-Pop
+IconTheme=Fedora-Pop
+CursorTheme=Fedora-Pop
+CursorSize=24
+
+[GTK]
+GtkTheme=Fedora-Pop
+
+[Icons]
+IconTheme=Fedora-Pop
+
+[Cursor]
+CursorTheme=Fedora-Pop
+CursorSize=24

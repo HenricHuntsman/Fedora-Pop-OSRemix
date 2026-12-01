@@ -1,0 +1,13 @@
+[Unit]
+Description=Fedora-Pop automated install (gated on fedora-pop.install=1)
+ConditionKernelCommandLine=fedora-pop.install=1
+After=systemd-user-sessions.service
+Conflicts=serial-getty@ttyS0.service
+[Service]
+Type=oneshot
+StandardInput=tty
+StandardOutput=tty
+TTYPath=/dev/ttyS0
+ExecStart=/usr/bin/anaconda --noninteractive --kickstart /usr/share/fedora-pop/install.ks
+[Install]
+WantedBy=multi-user.target
