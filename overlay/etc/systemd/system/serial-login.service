@@ -5,6 +5,8 @@ Documentation=man:agetty(8)
 # BindsTo=dev-%i.device never activates under the virtual hardware), so a
 # dedicated, non-bound unit provides the serial console. This runs the normal
 # agetty -> /bin/login path, i.e. FULL PAM authentication (not autologin).
+# Skip it during the gated automated install so Anaconda owns ttyS0.
+ConditionKernelCommandLine=!fedora-pop.install=1
 After=systemd-user-sessions.service
 Before=getty.target
 

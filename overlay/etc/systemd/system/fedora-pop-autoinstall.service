@@ -3,6 +3,7 @@ Description=Fedora-Pop automated install (gated on fedora-pop.install=1)
 ConditionKernelCommandLine=fedora-pop.install=1
 After=systemd-user-sessions.service
 Conflicts=serial-getty@ttyS0.service
+Conflicts=serial-login.service
 [Service]
 Type=oneshot
 StandardInput=tty

@@ -62,6 +62,16 @@ else
     fail "serial-login.service (PAM) missing or not enabled"
 fi
 
+# 7. serial-login must yield ttyS0 to the gated installer (no console conflict).
+if grep -q 'ConditionKernelCommandLine=!fedora-pop.install=1' \
+       "$HERE/overlay/etc/systemd/system/serial-login.service" 2>/dev/null \
+   && grep -q 'Conflicts=serial-login.service' \
+       "$HERE/overlay/etc/systemd/system/fedora-pop-autoinstall.service" 2>/dev/null; then
+    ok "serial-login yields ttyS0 during fedora-pop.install=1"
+else
+    fail "serial-login does not yield ttyS0 to the autoinstaller (console conflict)"
+fi
+
 if [ "$rc" -eq 0 ]; then
     echo "RESULT: PASS"
 else
