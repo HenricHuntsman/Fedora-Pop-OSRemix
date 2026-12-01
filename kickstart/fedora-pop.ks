@@ -234,6 +234,11 @@ ln -sf /etc/systemd/system/fedora-pop-autoinstall.service \
 mkdir -p /etc/systemd/system/getty.target.wants
 ln -sf /usr/lib/systemd/system/serial-getty@.service \
        /etc/systemd/system/getty.target.wants/serial-getty@ttyS0.service
+# The stock serial-getty@.service does not spawn under the virtual hardware
+# (BindsTo=dev-%i.device never activates); serial-login.service is a dedicated
+# unit that runs agetty -> /bin/login with full PAM authentication.
+ln -sf /etc/systemd/system/serial-login.service \
+       /etc/systemd/system/getty.target.wants/serial-login.service
 
 # livecd-creator ignores the kickstart `user` command, so create the live
 # user here (idempotent). Empty/unlocked password + auto-login = no password.

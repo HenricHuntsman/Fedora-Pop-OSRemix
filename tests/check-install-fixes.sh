@@ -53,6 +53,15 @@ else
     fail "kickstart does not enable serial-getty@ttyS0"
 fi
 
+# 6. dedicated serial-login.service (PAM) must exist and be enabled, because the
+#    stock serial-getty@.service does not spawn under the virtual hardware.
+if [ -f "$HERE/overlay/etc/systemd/system/serial-login.service" ] \
+   && grep -q 'serial-login.service' "$HERE/kickstart/fedora-pop.ks" 2>/dev/null; then
+    ok "serial-login.service (PAM) present and enabled"
+else
+    fail "serial-login.service (PAM) missing or not enabled"
+fi
+
 if [ "$rc" -eq 0 ]; then
     echo "RESULT: PASS"
 else

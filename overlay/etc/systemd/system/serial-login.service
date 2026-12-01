@@ -1,0 +1,21 @@
+[Unit]
+Description=Serial Login on ttyS0 (PAM)
+Documentation=man:agetty(8)
+# The stock serial-getty@.service does not spawn in this image (its
+# BindsTo=dev-%i.device never activates under the virtual hardware), so a
+# dedicated, non-bound unit provides the serial console. This runs the normal
+# agetty -> /bin/login path, i.e. FULL PAM authentication (not autologin).
+After=systemd-user-sessions.service
+Before=getty.target
+
+[Service]
+Type=idle
+ExecStart=-/usr/sbin/agetty --noreset --noclear --keep-baud 115200 ttyS0
+StandardInput=tty
+StandardOutput=tty
+TTYPath=/dev/ttyS0
+TTYReset=yes
+TTYVHangup=yes
+
+[Install]
+WantedBy=getty.target

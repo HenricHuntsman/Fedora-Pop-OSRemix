@@ -52,7 +52,10 @@ ROOTDF=$(guestfish --ro -a "$DISK" -i command "df -h /" 2>/dev/null | tail -1)
 echo "  root: $ROOTDF"
 
 echo ">> Booting installed disk (no ISO)..."
-qemu-system-x86_64 -machine q35,accel=kvm -cpu max -m 4096 -smp 4 \
+# -smp 1 / -cpu qemu64 avoids the KVM clocksource watchdog that stalls
+# -cpu max -smp 4 headless; plymouth then quits normally and serial-login
+# (PAM) reaches a login prompt.
+qemu-system-x86_64 -machine q35,accel=kvm -cpu qemu64 -m 4096 -smp 1 \
     -drive file="$DISK",format=qcow2,if=virtio -boot order=c \
     -device virtio-vga -display none -net none \
     -serial file:"$OUT/installed.log" -monitor unix:"$OUT/i2.sock",server,nowait & IPID=$!
