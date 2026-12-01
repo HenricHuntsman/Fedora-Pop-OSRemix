@@ -72,12 +72,13 @@ else
     fail "serial-login does not yield ttyS0 to the autoinstaller (console conflict)"
 fi
 
-# 8. installed bootloader must disable plymouth and pin the serial console so
-#    headless single/multi-core boots are reliable.
-if grep -Eq '^bootloader --location=mbr --append=.*plymouth\.enable=0.*console=ttyS0' "$KS" 2>/dev/null; then
-    ok "bootloader cmdline disables plymouth and pins console=ttyS0"
+# 8. installed bootloader must pin the serial console (plymouth left enabled
+#    for the Fedora/COSMIC splash; headless tests use -smp 1).
+if grep -Eq '^bootloader --location=mbr --append=.*console=ttyS0' "$KS" 2>/dev/null \
+   && ! grep -q 'plymouth.enable=0' "$KS" 2>/dev/null; then
+    ok "bootloader cmdline pins console=ttyS0 with plymouth enabled"
 else
-    fail "bootloader cmdline missing plymouth.enable=0 / console=ttyS0"
+    fail "bootloader cmdline missing console=ttyS0 or disables plymouth"
 fi
 
 if [ "$rc" -eq 0 ]; then
