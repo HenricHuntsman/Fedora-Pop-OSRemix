@@ -72,6 +72,14 @@ else
     fail "serial-login does not yield ttyS0 to the autoinstaller (console conflict)"
 fi
 
+# 8. installed bootloader must disable plymouth and pin the serial console so
+#    headless single/multi-core boots are reliable.
+if grep -Eq '^bootloader --location=mbr --append=.*plymouth\.enable=0.*console=ttyS0' "$KS" 2>/dev/null; then
+    ok "bootloader cmdline disables plymouth and pins console=ttyS0"
+else
+    fail "bootloader cmdline missing plymouth.enable=0 / console=ttyS0"
+fi
+
 if [ "$rc" -eq 0 ]; then
     echo "RESULT: PASS"
 else

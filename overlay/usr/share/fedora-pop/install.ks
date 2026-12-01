@@ -17,7 +17,10 @@ rootpw --lock
 # dev image ONLY and MUST be rotated / removed before any production release.
 user --name=pop --groups=wheel --iscrypted --password='$6$h0ZDv61s7FhSagV7$THqOLupchyesbJghFkJo8vUhErc4B0K7C52vUxCjMqg4wduqG15.TmMdvBqPS9J6jkb66SGbJJFlJ1mHM7mSh.'
 network --bootproto=dhcp --device=link --activate
-bootloader --location=mbr
+# Compatibility cmdline: plymouth.enable=0 makes headless/multi-core boots
+# reliable (plymouth otherwise stalls at plymouth-quit-wait under -cpu max),
+# and console=ttyS0 pins the serial console for serial-login (PAM).
+bootloader --location=mbr --append="plymouth.enable=0 console=ttyS0"
 # Safety: only ever touch the disposable virtio test disk (vda).
 ignoredisk --only-use=vda
 zerombr
