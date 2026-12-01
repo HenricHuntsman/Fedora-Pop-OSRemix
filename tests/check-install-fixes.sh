@@ -38,6 +38,21 @@ else
     ok "fedora-pop-setup.service has no graphical.target ordering cycle"
 fi
 
+# 4. normal authenticated serial login: the installed user must have a real
+#    (non-locked) password so PAM serial-getty/ssh/sudo work.
+if grep -Eq '^user --name=pop --groups=wheel --iscrypted --password=' "$KS" 2>/dev/null; then
+    ok "install.ks sets a real (non-locked) password for pop (PAM login works)"
+else
+    fail "install.ks does not set a real password for pop (PAM serial login will fail)"
+fi
+
+# 5. the build kickstart must enable serial-getty@ttyS0 for headless access.
+if grep -q 'serial-getty@ttyS0.service' "$HERE/kickstart/fedora-pop.ks" 2>/dev/null; then
+    ok "kickstart enables serial-getty@ttyS0"
+else
+    fail "kickstart does not enable serial-getty@ttyS0"
+fi
+
 if [ "$rc" -eq 0 ]; then
     echo "RESULT: PASS"
 else

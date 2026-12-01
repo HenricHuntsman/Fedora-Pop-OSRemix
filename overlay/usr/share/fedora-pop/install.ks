@@ -11,7 +11,11 @@ keyboard --vckeymap=us
 lang en_US.UTF-8
 timezone Australia/Melbourne --utc
 rootpw --lock
-user --name=pop --groups=wheel
+# DEV-ONLY password (isolated test VM). A real password is required so normal
+# PAM authentication (serial-getty@ttyS0, ssh, sudo) works instead of the
+# passwordless serial-login.service workaround. This hash is for the throwaway
+# dev image ONLY and MUST be rotated / removed before any production release.
+user --name=pop --groups=wheel --iscrypted --password='$6$h0ZDv61s7FhSagV7$THqOLupchyesbJghFkJo8vUhErc4B0K7C52vUxCjMqg4wduqG15.TmMdvBqPS9J6jkb66SGbJJFlJ1mHM7mSh.'
 network --bootproto=dhcp --device=link --activate
 bootloader --location=mbr
 # Safety: only ever touch the disposable virtio test disk (vda).
