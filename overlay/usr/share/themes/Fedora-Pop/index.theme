@@ -7,7 +7,7 @@ Encoding=UTF-8
 [X-GNOME-Metatheme]
 GtkTheme=Fedora-Pop
 IconTheme=Fedora-Pop
-CursorTheme=Fedora-Pop
+CursorTheme=Fedora-Pop-cursors
 CursorSize=24
 
 [GTK]
@@ -17,5 +17,5 @@ GtkTheme=Fedora-Pop
 IconTheme=Fedora-Pop
 
 [Cursor]
-CursorTheme=Fedora-Pop
+CursorTheme=Fedora-Pop-cursors
 CursorSize=24

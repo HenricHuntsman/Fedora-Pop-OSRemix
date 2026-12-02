@@ -7,6 +7,10 @@
 # at /run/initramfs/live (NOT /run/install/repo), so the squashfs lives at
 # /run/initramfs/live/LiveOS/squashfs.img. Verified from inside the guest.
 liveimg --url=file:///run/initramfs/live/LiveOS/squashfs.img
+# graphical is REQUIRED: without it anaconda leaves the installed system on
+# multi-user.target, so the display manager never starts and there is no
+# graphical login (text console only).
+graphical
 keyboard --vckeymap=us
 lang en_US.UTF-8
 timezone Australia/Melbourne --utc
@@ -20,7 +24,8 @@ network --bootproto=dhcp --device=link --activate
 # Keep Fedora's plymouth splash (COSMIC/GNOME compatible) and pin the serial
 # console so serial-login (PAM) always has a console. Headless test harnesses
 # should boot with -smp 1 to avoid the KVM clocksource watchdog.
-bootloader --location=mbr --append="console=ttyS0"
+# --location omitted so anaconda picks mbr (BIOS) or efi (UEFI) automatically.
+bootloader --append="console=ttyS0"
 # Safety: only ever touch the disposable virtio test disk (vda).
 ignoredisk --only-use=vda
 zerombr
@@ -30,4 +35,10 @@ part biosboot --fstype=biosboot --size=1 --ondisk=vda
 part /boot --fstype=ext4 --size=1024 --ondisk=vda
 part / --fstype=ext4 --size=24576 --ondisk=vda
 part /home --fstype=ext4 --size=1 --grow --ondisk=vda
+# The `graphical` command only affects the installer UI. The INSTALLED system's
+# default target must be set explicitly, or anaconda leaves it on
+# multi-user.target and the display manager never starts.
+%post
+ln -sf /usr/lib/systemd/system/graphical.target /etc/systemd/system/default.target
+%end
 reboot

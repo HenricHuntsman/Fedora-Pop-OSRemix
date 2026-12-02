@@ -10,3 +10,8 @@ build/
 # Local caches / editor
 .cache/
 *.swp
+
+# Python bytecode (helper scripts)
+__pycache__/
+*.pyc
+*.pyo

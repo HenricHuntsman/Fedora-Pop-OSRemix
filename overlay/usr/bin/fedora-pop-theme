@@ -1,12 +1,12 @@
 #!/bin/bash
 # Fedora-Pop theme applier (runs at graphical login for the session user)
-# Applies the Pop-styled Adwaita theme, icons, cursors, fonts, wallpaper.
+# Applies the Fedora-Pop theme, icons, cursors, fonts, wallpaper.
 set -e
 USER_ID="$(id -u)"
 
 gsettings set org.gnome.desktop.interface gtk-theme "Fedora-Pop" 2>/dev/null || true
 gsettings set org.gnome.desktop.interface icon-theme "Fedora-Pop" 2>/dev/null || true
-gsettings set org.gnome.desktop.interface cursor-theme "Fedora-Pop" 2>/dev/null || true
+gsettings set org.gnome.desktop.interface cursor-theme "Fedora-Pop-cursors" 2>/dev/null || true
 gsettings set org.gnome.desktop.interface font-name "Adwaita Sans 11" 2>/dev/null || true
 gsettings set org.gnome.desktop.interface monospace-font-name "Adwaita Mono 11" 2>/dev/null || true
 gsettings set org.gnome.desktop.interface color-scheme "prefer-dark" 2>/dev/null || true

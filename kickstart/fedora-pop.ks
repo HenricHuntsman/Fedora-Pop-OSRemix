@@ -10,7 +10,10 @@
 
 # ---- Basic system ----
 cmdline
-text
+# graphical (NOT text): `text` makes anaconda set default.target to
+# multi-user.target, so the installed system never starts the display manager
+# and there is no graphical login. `graphical` sets graphical.target.
+graphical
 keyboard --vckeymap=us --xlayouts='us'
 lang en_US.UTF-8
 timezone --utc America/New_York
@@ -170,7 +173,12 @@ fira-code-fonts
 %end
 
 # ---- Bootloader ----
-bootloader --location=mbr --append="quiet rhgb splash"
+# NOTE: trailing space is required — livecd-creator concatenates the template's
+# "rd.live.overlay.overlayfs rhgb" directly after this string, and without it the
+# kernel sees one bogus token "splashrd.live.overlay.overlayfs".
+# Do NOT include "rhgb" here: the template appends it, so ours would duplicate it.
+# --location is intentionally omitted so anaconda picks mbr (BIOS) or efi (UEFI).
+bootloader --append="quiet splash "
 
 # ---- Post-install (chroot): apply the Fedora-Pop overlay ----
 %post --erroronfail
@@ -187,19 +195,47 @@ if [ -n "$OVERLAY" ]; then
     rsync -a "$OVERLAY"/ /
 fi
 
+# ---- Plymouth: select the Fedora-Pop boot theme (RPM-conflict-free) ----
+# Fedora's plymouth-theme-spinner RPM owns /usr/share/plymouth/themes/spinner,
+# so the remix must NOT write into that (or any RPM-owned) theme dir. Instead
+# the overlay ships a dedicated `fedora-pop` theme (/usr/share/plymouth/themes/
+# fedora-pop) and we select it here. plymouthd.conf is written BEFORE dracut so
+# the theme is baked into the live initramfs; the file also persists into the
+# installed rootfs, so Anaconda's dracut run keeps the same theme. This is the
+# single source of truth for every DragonNova/Fedora-Pop build version.
+mkdir -p /etc/plymouth
+cat > /etc/plymouth/plymouthd.conf <<'PLYMOUTH'
+[Daemon]
+Theme=fedora-pop
+ShowDelay=0
+PLYMOUTH
+echo "[fedora-pop] plymouth default theme -> fedora-pop"
+
 # Generate the live initramfs. The kernel's own scriptlet cannot run dracut in
 # the chroot, so /boot ends up with vmlinuz but no initramfs, and livecd-creator
 # only copies an existing initramfs into the ISO. Build it here with the live
 # modules (dmsquash-live/livenet/pollcdrom come from 99-liveos.conf).
 KVER=$(basename "$(ls -d /usr/lib/modules/*/ 2>/dev/null | head -1)")
 echo "[fedora-pop] initramfs KVER=${KVER:-<none>}"
-if [ -n "$KVER" ] && [ ! -f "/boot/initramfs-$KVER.img" ]; then
+# ALWAYS regenerate the initramfs. A pre-existing /boot/initramfs-$KVER.img (from
+# the kernel package) already contains the default Plymouth config + spinner
+# theme, so the old `[ ! -f ... ]` guard silently skipped dracut and the live
+# initramfs never got the fedora-pop theme -> early boot showed the default
+# splash. Force a rebuild so plymouthd.conf (Theme=fedora-pop) and the theme
+# assets are baked into the initramfs, then self-verify.
+if [ -n "$KVER" ]; then
     mkdir -p /var/tmp
     TMPDIR=/var/tmp dracut -f "/boot/initramfs-$KVER.img" "$KVER" \
         > /var/log/fp-dracut.log 2>&1 || true
     echo "[fedora-pop] dracut done; tail of log:"
     tail -5 /var/log/fp-dracut.log || true
     ls -l "/boot/initramfs-$KVER.img" || true
+    # Self-verify: the fedora-pop theme must be present in the initramfs.
+    if lsinitrd "/boot/initramfs-$KVER.img" 2>/dev/null | grep -q 'fedora-pop'; then
+        echo "[fedora-pop] VERIFIED: fedora-pop theme present in initramfs"
+    else
+        echo "[fedora-pop] WARNING: fedora-pop theme NOT in initramfs (early boot will use default)"
+    fi
 fi
 
 # Rebuild schema + icon caches so defaults take effect first boot
@@ -218,6 +254,14 @@ dconf update || true
 # Enable first-run + theme services deterministically. `systemctl enable` cannot
 # resolve units in the offline livecd chroot (no running PID 1), so create the
 # target symlinks directly. ExecStart scripts ship in the overlay (/usr/bin).
+
+# CRITICAL: boot to the graphical target. Without this anaconda leaves the
+# installed system on multi-user.target, so the display manager (cosmic-greeter)
+# never starts and there is no graphical login — only a text console.
+mkdir -p /etc/systemd/system
+ln -sf /usr/lib/systemd/system/graphical.target \
+       /etc/systemd/system/default.target
+
 mkdir -p /etc/systemd/system/multi-user.target.wants \
          /etc/systemd/system/graphical-session.target.wants
 ln -sf /etc/systemd/system/fedora-pop-setup.service \

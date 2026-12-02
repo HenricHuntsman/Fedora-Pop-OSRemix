@@ -15,7 +15,7 @@ if [ -d "$HOME_DIR" ]; then
     sudo -u "$TARGET_USER" bash -c '
         gsettings set org.gnome.desktop.interface gtk-theme "Fedora-Pop" || true
         gsettings set org.gnome.desktop.interface icon-theme "Fedora-Pop" || true
-        gsettings set org.gnome.desktop.interface cursor-theme "Fedora-Pop" || true
+        gsettings set org.gnome.desktop.interface cursor-theme "Fedora-Pop-cursors" || true
         gsettings set org.gnome.desktop.interface color-scheme "prefer-dark" || true
         gsettings set org.gnome.desktop.interface font-name "Adwaita Sans 11" || true
         gsettings set org.gnome.desktop.interface monospace-font-name "Adwaita Mono 11" || true

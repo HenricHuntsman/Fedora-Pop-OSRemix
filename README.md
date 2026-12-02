@@ -45,7 +45,8 @@ takes a while. The ISO is written to `build/`.
 
 - **Base**: Fedora 45 Workstation (`@^workstation-product-environment`).
 - **Look**: Adwaita (Fedora default) + Pop button layout, dark scheme, Fedora 45
-  day/night wallpapers, Adwaita Sans/Mono, freedesktop sounds, charge plymouth.
+  day/night wallpapers, Adwaita Sans/Mono, freedesktop sounds, `fedora-pop`
+  plymouth (RPM-conflict-free default; `charge`/`spinner` kept as alternates).
 - **Apps**: GNOME core + COSMIC (Pop's desktop apps) + Pop utilities.
 - **Defaults**: system gsettings via `/etc/dconf/db/fedora-pop`, seeded into
   `/etc/skel` and the `pop` user.
