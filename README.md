@@ -52,6 +52,20 @@ takes a while. The ISO is written to `build/`.
   `/etc/skel` and the `pop` user.
 - **First run**: `fedora-pop-setup.service` (oneshot) finalizes per-user state.
 
+## Cosmic Pop + ChatGPT Linux app compatibility
+
+Compatibility pack for running the upstream **ChatGPT desktop app for Linux** on
+**Pop!_OS COSMIC** ("Cosmic Pop"): sourced facts, correct `.deb`/apt route,
+Wayland/XWayland + COSMIC + NVIDIA caveats (incl. openai/codex#59193), honest
+not-formally-supported status.
+
+- `docs/CHATGPT-LINUX-POP-COSMIC-COMPATIBILITY.md`
+- `scripts/chatgpt-linux-pop-cosmic-check.sh` — read-only diagnostic
+- `scripts/install-chatgpt-linux-pop-cosmic.sh` — dry-run by default; `--install` to install
+- `tests/chatgpt-pop-cosmic-check-test.sh`
+
+This Fedora-based remix output is **not** Pop!_OS COSMIC; on it use the Fedora `.rpm`.
+
 ## Notes / limits
 
 - Building a Fedora ISO requires the Fedora toolchain (`livecd-creator`,

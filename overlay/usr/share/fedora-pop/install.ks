@@ -25,7 +25,7 @@ network --bootproto=dhcp --device=link --activate
 # console so serial-login (PAM) always has a console. Headless test harnesses
 # should boot with -smp 1 to avoid the KVM clocksource watchdog.
 # --location omitted so anaconda picks mbr (BIOS) or efi (UEFI) automatically.
-bootloader --append="console=ttyS0"
+bootloader --location=uefi --append="quiet splash rd.live.overlay.overlayfs"
 # Safety: only ever touch the disposable virtio test disk (vda).
 ignoredisk --only-use=vda
 zerombr
