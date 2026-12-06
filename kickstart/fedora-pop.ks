@@ -161,11 +161,371 @@ jetbrains-mono-fonts
 inter-fonts
 fira-code-fonts
 
-# AI / local inference
-nodejs
-npm
+# ════════════════════════════════════════════════════════════════
+# TIER 1: AI/ML Stack (PyTorch, TensorFlow, CUDA) ⭐⭐⭐
+# ════════════════════════════════════════════════════════════════
+# Python for AI/ML
 python3
 python3-pip
+python3-devel
+python3-virtualenv
+python3-venv
+python3-wheel
+python3-numpy
+python3-scipy
+python3-pandas
+python3-matplotlib
+python3-scikit-learn
+python3-jupyter
+python3-notebook
+python3-ipython
+
+# CUDA and GPU support (NVIDIA)
+cuda
+cuda-toolkit
+cuda-nsight
+cudnn
+tensorrt
+
+# Deep Learning frameworks (available via pip, but repo versions if available)
+# Install via pip post-install for latest versions
+
+# Node.js for web-based AI tools
+nodejs
+npm
+
+# ════════════════════════════════════════════════════════════════
+# TIER 2: Gaming Stack (Proton, Wine, GPU optimization) ⭐⭐⭐
+# ════════════════════════════════════════════════════════════════
+# Wine for gaming
+wine
+wine-devel
+wine-gecko
+wine-mono
+wine-core
+wine-lib
+
+# Proton (Steam games compatibility layer)
+proton-ge-custom
+steam-runtime
+steam-runtime-launch-service
+
+# GPU drivers and tools
+mesa
+mesa-libGL
+mesa-vulkan-drivers
+vulkan-loader
+vulkan-tools
+
+# Gaming utilities
+gamemode
+gamescope
+mangohud
+vkBasalt
+
+# Audio for games
+alsa-lib
+alsa-plugins-pulse
+pulseaudio-libs
+
+# ════════════════════════════════════════════════════════════════
+# TIER 3: Development Tools (All Languages) ⭐⭐⭐
+# ════════════════════════════════════════════════════════════════
+# Python (enhanced)
+python3-black
+python3-flake8
+python3-mypy
+python3-pytest
+python3-pytest-cov
+
+# Go
+golang
+golang-bin
+go-tools
+
+# Rust
+rust
+rust-src
+rust-analyzer
+cargo
+
+# Node.js (enhanced)
+nodejs
+npm
+yarn
+
+# Java
+java-latest-openjdk
+java-latest-openjdk-devel
+java-latest-openjdk-headless
+maven
+gradle
+
+# C/C++ (enhanced)
+gcc
+gcc-c++
+make
+cmake
+gdb
+llvm
+llvm-devel
+clang
+clang-tools-extra
+
+# PHP
+php
+php-cli
+php-common
+
+# Ruby
+ruby
+ruby-devel
+rubygems
+
+# Perl
+perl
+perl-devel
+
+# Git and version control
+git
+git-lfs
+gh
+gitg
+gitk
+
+# IDEs and editors
+code
+vim-enhanced
+neovim
+nano
+emacs
+
+# Build tools
+autoconf
+automake
+libtool
+pkg-config
+gettext
+
+# Documentation
+doxygen
+graphviz
+sphinx
+
+# ════════════════════════════════════════════════════════════════
+# TIER 4: Performance Optimization ⭐⭐⭐
+# ════════════════════════════════════════════════════════════════
+# System tuning
+tuned
+tuned-utils
+tuned-profiles-default
+tuned-profiles-realtime
+
+# CPU frequency scaling
+cpupower
+cpufrequtils
+
+# I/O optimization
+iotop
+iostat
+sysstat
+blktrace
+
+# Memory optimization
+numactl
+hugepages
+
+# Kernel headers for custom modules
+kernel-devel
+kernel-headers
+
+# System monitoring (enhanced)
+htop
+btop
+iotop
+nethogs
+lm-sensors
+nvtop
+gpu-top
+
+# ════════════════════════════════════════════════════════════════
+# TIER 5: Containerization & Cloud ⭐⭐
+# ════════════════════════════════════════════════════════════════
+docker
+docker-compose
+podman
+podman-compose
+buildah
+skopeo
+
+# Cloud tools
+aws-cli
+google-cloud-cli
+azure-cli
+terraform
+kubectl
+helm
+
+# ════════════════════════════════════════════════════════════════
+# TIER 6: Security & System Administration ⭐⭐
+# ════════════════════════════════════════════════════════════════
+# Firewall and network
+firewalld
+fail2ban
+ufw
+net-tools
+iputils
+netcat
+nmap
+wireshark
+
+# Encryption and security
+openssl
+cryptsetup
+gnupg2
+gnupg2-smime
+
+# System audit and monitoring
+audit
+aide
+lynis
+
+# Antivirus (optional but recommended)
+clamav
+clamav-update
+
+# SSH tools
+openssh-clients
+openssh-server
+openssh-server-sysupdate
+
+# ════════════════════════════════════════════════════════════════
+# TIER 7: Multimedia & Content Creation ⭐
+# ════════════════════════════════════════════════════════════════
+# Video/Audio
+vlc
+ffmpeg
+obs-studio
+audacity
+handbrake
+kdenlive
+
+# Image editing
+gimp
+inkscape
+krita
+
+# 3D modeling
+blender
+
+# ════════════════════════════════════════════════════════════════
+# TIER 8: System Utilities & Quality of Life ⭐
+# ════════════════════════════════════════════════════════════════
+# Terminal enhancements
+zsh
+fish
+alacritty
+kitty
+tmux
+screen
+
+# File management
+gparted
+gnome-disks
+partitionmanager
+cryptsetup
+
+# Archive tools
+p7zip
+p7zip-plugins
+unrar
+bzip2
+gzip
+xz
+
+# System utilities
+bash-completion
+zsh-completion
+man-db
+info
+time
+bc
+ncdu
+
+# Disk usage
+du
+df
+ncdu
+baobab
+
+# API testing
+curl
+wget
+httpie
+postman
+
+# Database clients
+pgadmin4
+mysql-community-server
+sqlite
+redis
+
+# ════════════════════════════════════════════════════════════════
+# TIER 9: Shells & Terminal Emulators ⭐
+# ════════════════════════════════════════════════════════════════
+bash
+zsh
+fish
+ksh
+
+# Terminal
+alacritty
+kitty
+gnome-terminal
+
+# ════════════════════════════════════════════════════════════════
+# TIER 10: Additional Libraries & Dependencies ⭐
+# ════════════════════════════════════════════════════════════════
+# Development libraries
+openssl-devel
+zlib-devel
+readline-devel
+sqlite-devel
+bzip2-devel
+xz-devel
+
+# Graphics libraries
+libX11-devel
+libXinerama-devel
+libXrandr-devel
+libXrender-devel
+
+# Audio libraries
+alsa-lib-devel
+pulseaudio-devel
+jack-audio-connection-kit-devel
+
+# Network libraries
+libcurl-devel
+openssl-devel
+libssh2-devel
+
+# Fonts (expanded)
+jetbrains-mono-fonts
+inter-fonts
+fira-code-fonts
+liberation-fonts
+google-noto-fonts
+google-noto-cjk-fonts
+google-noto-emoji-fonts
+
+# Locale and language support
+glibc-langpack-en
+glibc-langpack-es
+glibc-langpack-fr
+glibc-langpack-de
+glibc-langpack-ja
+glibc-langpack-zh
 
 # Exclude things that fight the Pop look / are heavy
 -gnome-shell-extension-background-logo

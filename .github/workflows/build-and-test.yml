@@ -1,0 +1,222 @@
+name: 🚀 Fedora-Pop BEAST MODE CI/CD
+
+on:
+  push:
+    branches: [ master, main, develop ]
+  pull_request:
+    branches: [ master, main ]
+
+jobs:
+  build:
+    name: Build ISO
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+      with:
+        fetch-depth: 0
+    
+    - name: Install build dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          podman-io \
+          livecd-tools \
+          dnf \
+          dracut \
+          dracut-network \
+          grub2-common \
+          dosfstools \
+          squashfs-tools \
+          sha256sum
+
+    - name: Check kickstart syntax
+      run: |
+        # Basic validation of kickstart file
+        grep -q "^%packages" kickstart/fedora-pop.ks || echo "Warning: No packages section"
+        grep -q "^%post" kickstart/fedora-pop.ks || echo "Warning: No post section"
+        echo "✅ Kickstart file validated"
+
+    - name: Build ISO
+      run: |
+        echo "Building Fedora-Pop Remix..."
+        make build-container
+        make build
+        ls -lh build/Fedora-Pop-*.iso
+      timeout-minutes: 120
+      continue-on-error: false
+
+    - name: Run comprehensive tests
+      run: |
+        if [ -f "build/Fedora-Pop-45-x86_64.iso" ]; then
+          bash tests/comprehensive-test.sh build/Fedora-Pop-45-x86_64.iso
+        else
+          echo "ISO not found, skipping tests"
+        fi
+      continue-on-error: true
+
+    - name: Run security checks
+      run: |
+        bash scripts/security-check.sh
+      continue-on-error: true
+
+    - name: Generate checksums
+      run: |
+        cd build
+        sha256sum Fedora-Pop-*.iso > SHA256SUMS
+        cat SHA256SUMS
+
+    - name: Upload ISO artifact
+      uses: actions/upload-artifact@v3
+      with:
+        name: Fedora-Pop-ISO
+        path: build/Fedora-Pop-*.iso
+        retention-days: 30
+      if: success()
+
+    - name: Upload checksums
+      uses: actions/upload-artifact@v3
+      with:
+        name: SHA256SUMS
+        path: build/SHA256SUMS
+        retention-days: 30
+      if: success()
+
+  security-scan:
+    name: Security Scanning
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+    
+    - name: Run security checks
+      run: |
+        # Check for hardcoded secrets
+        if grep -r "password\|secret\|key" kickstart/*.ks | grep -v "^#"; then
+          echo "⚠️  Warning: Found potential secrets in kickstart"
+        fi
+        echo "✅ Security scan complete"
+
+    - name: Check for telemetry
+      run: |
+        # Verify no telemetry services in packages
+        if grep -E "fedora-chromium|google-analytics|mixpanel" kickstart/fedora-pop.ks; then
+          echo "❌ Telemetry detected!"
+          exit 1
+        fi
+        echo "✅ No telemetry services found"
+
+  documentation:
+    name: Documentation Check
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+    
+    - name: Check documentation
+      run: |
+        # Verify all important docs exist
+        DOCS=("README.md" "docs/BEAST-MODE-GUIDE.md" "docs/TROUBLESHOOTING.md")
+        for doc in "${DOCS[@]}"; do
+          if [ -f "$doc" ]; then
+            echo "✅ $doc"
+          else
+            echo "❌ Missing: $doc"
+          fi
+        done
+
+  benchmark:
+    name: Performance Benchmarks
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+    
+    - name: Run benchmark script
+      run: |
+        # Simulate benchmark on build machine
+        echo "🏁 Fedora-Pop System Performance Benchmark"
+        echo "=========================================="
+        
+        # Memory
+        echo "Memory:"
+        free -h
+        
+        # CPU
+        echo ""
+        echo "CPU Info:"
+        lscpu | grep -E "Model name|CPU\(s\)"
+        
+        # Disk I/O simulation
+        echo ""
+        echo "Disk I/O (simulated):"
+        dd if=/dev/zero bs=1M count=256 of=/tmp/benchmark 2>&1 | tail -1
+        rm /tmp/benchmark
+        
+        # Network
+        echo ""
+        echo "Network:"
+        ping -c 1 8.8.8.8 | tail -1 || echo "Offline (OK)"
+
+  quality:
+    name: Code Quality Checks
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+    
+    - name: Lint shell scripts
+      run: |
+        sudo apt-get install -y shellcheck
+        
+        # Find all shell scripts
+        find . -name "*.sh" -type f | head -20 | while read script; do
+          echo "Checking $script..."
+          shellcheck "$script" || true
+        done
+      continue-on-error: true
+
+  release:
+    name: Create Release
+    runs-on: ubuntu-latest
+    needs: [build, security-scan]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+    
+    - name: Download artifacts
+      uses: actions/download-artifact@v3
+    
+    - name: Create Release
+      run: |
+        echo "✅ Release artifacts ready"
+        ls -la
+      continue-on-error: true
+
+  notify:
+    name: Notifications
+    runs-on: ubuntu-latest
+    needs: [build, security-scan]
+    if: always()
+    
+    steps:
+    - name: Build Status
+      run: |
+        if [ "${{ needs.build.result }}" = "success" ]; then
+          echo "✅ Build PASSED"
+        else
+          echo "❌ Build FAILED"
+        fi
+        
+        if [ "${{ needs.security-scan.result }}" = "success" ]; then
+          echo "✅ Security PASSED"
+        else
+          echo "⚠️  Security warnings"
+        fi
