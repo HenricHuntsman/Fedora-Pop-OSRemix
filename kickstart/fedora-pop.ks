@@ -155,6 +155,12 @@ jetbrains-mono-fonts
 inter-fonts
 fira-code-fonts
 
+# AI / local inference
+nodejs
+npm
+python3
+python3-pip
+
 # Exclude things that fight the Pop look / are heavy
 -gnome-shell-extension-background-logo
 -gnome-initial-setup
