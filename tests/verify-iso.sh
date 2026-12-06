@@ -78,7 +78,7 @@ run_boot() {
 
 report=""
 overall=0
-for mode in bios uefi; do
+for mode in uefi bios; do
     run_boot "$mode"
     if [ "${COLORS:-0}" -gt 1000 ] 2>/dev/null; then passed=true; else passed=false; overall=1; fi
     tail_log="$(tail -n 3 "$SERIAL" 2>/dev/null | tr -cd '[:print:]\n' | tr '\n' '|' | sed 's/"/\\"/g')"

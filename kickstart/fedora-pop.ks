@@ -178,7 +178,7 @@ fira-code-fonts
 # kernel sees one bogus token "splashrd.live.overlay.overlayfs".
 # Do NOT include "rhgb" here: the template appends it, so ours would duplicate it.
 # --location is intentionally omitted so anaconda picks mbr (BIOS) or efi (UEFI).
-bootloader --location=uefi --append="quiet splash rd.live.overlay.overlayfs"
+bootloader --append="quiet splash "
 
 # ---- Post-install (chroot): apply the Fedora-Pop overlay ----
 %post --erroronfail

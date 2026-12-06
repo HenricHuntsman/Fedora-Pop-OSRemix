@@ -25,7 +25,7 @@ echo ">> Booting with fedora-pop.install=1 (serial Anaconda), preserving old art
 qemu-system-x86_64 -machine q35,accel=kvm -cpu max -m 6144 -smp 4 -no-reboot \
     -kernel "$VMLINUZ" -initrd "$INITRD" \
     -append "root=live:CDLABEL=Fedora-Pop-45 rootfstype=auto ro rd.live.image rd.luks=0 rd.md=0 rd.dm=0 fedora-pop.install=1 console=ttyS0" \
-    -cdrom "$ISO" -drive file="$DISK",format=qcow2,if=virtio \
+    -drive file="$ISO",media=cdrom,index=0 -drive file="$DISK",format=qcow2,if=virtio \
     -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
     -display none -serial file:"$OUT/live.log" \
     -monitor unix:"$OUT/mon.sock",server,nowait & QPID=$!

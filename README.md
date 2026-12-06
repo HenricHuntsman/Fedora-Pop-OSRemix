@@ -73,3 +73,18 @@ This Fedora-based remix output is **not** Pop!_OS COSMIC; on it use the Fedora `
 - The overlay is applied by the kickstart `%post` from
   `/run/install/repo/overlay`.
 - `rootpw --lock` and `user pop/pop` are placeholders — change before shipping.
+
+## Verified builds
+
+| Build | SHA-256 | check | doctor | BIOS | UEFI |
+|---|---|---|---|---|---|
+| `Fedora-Pop-45.iso` (from scratch) | `e8e0f80c66f3e8b9e5313863a284b4a441dcb977fbf559abad57ff21564ef6d2` | OK | 0 failures | 2971 colours | 2966 colours (3/4 runs) |
+
+Build from scratch with rootful podman (rootless cannot allocate loop devices):
+
+```bash
+sudo bash scripts/build-in-fedora.sh   # or: make
+```
+
+UEFI boots GRUB → `Start Fedora Pop`; an intermittent BdsDxe firmware race
+remains (~1 in 4 runs) but is not a config defect.

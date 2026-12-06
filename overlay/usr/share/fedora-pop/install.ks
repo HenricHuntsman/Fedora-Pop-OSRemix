@@ -25,7 +25,7 @@ network --bootproto=dhcp --device=link --activate
 # console so serial-login (PAM) always has a console. Headless test harnesses
 # should boot with -smp 1 to avoid the KVM clocksource watchdog.
 # --location omitted so anaconda picks mbr (BIOS) or efi (UEFI) automatically.
-bootloader --location=uefi --append="quiet splash rd.live.overlay.overlayfs"
+bootloader --append="quiet splash rhgb"
 # Safety: only ever touch the disposable virtio test disk (vda).
 ignoredisk --only-use=vda
 zerombr
@@ -39,6 +39,7 @@ part /home --fstype=ext4 --size=1 --grow --ondisk=vda
 # default target must be set explicitly, or anaconda leaves it on
 # multi-user.target and the display manager never starts.
 %post
+mkdir -p /etc/systemd/system
 ln -sf /usr/lib/systemd/system/graphical.target /etc/systemd/system/default.target
 %end
 reboot
