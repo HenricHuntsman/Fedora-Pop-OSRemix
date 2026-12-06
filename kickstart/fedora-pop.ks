@@ -39,6 +39,8 @@ part / --fstype=ext4 --size=12288
 # Match the Fedora 45 container repos ($releasever expands to 45).
 repo --name="fedora" --mirrorlist=https://mirrors.fedoraproject.org/metalink?repo=fedora-$releasever&arch=$basearch
 repo --name="updates" --mirrorlist=https://mirrors.fedoraproject.org/metalink?repo=updates-released-f$releasever&arch=$basearch
+repo --name="rpmfusion-free" --mirrorlist=https://mirrors.rpmfusion.org/mirrorlist?repo=free-fedora-$releasever&arch=$basearch
+repo --name="rpmfusion-nonfree" --mirrorlist=https://mirrors.rpmfusion.org/mirrorlist?repo=nonfree-fedora-$releasever&arch=$basearch
 
 # ---- Packages ----
 # --ignoremissing: COSMIC (cosmic-*) and NetworkManager-tuntap are Pop-only
@@ -47,6 +49,10 @@ repo --name="updates" --mirrorlist=https://mirrors.fedoraproject.org/metalink?re
 @^workstation-product-environment
 @standard
 @hardware-support
+
+# NVIDIA proprietary drivers
+akmod-nvidia
+xorg-x11-drv-nvidia-cuda
 
 # Boot / EFI: livecd-creator copies shimx64.efi + gcdx64.efi from the
 # installroot to build a UEFI-bootable ISO; without these the ISO is BIOS-only.
