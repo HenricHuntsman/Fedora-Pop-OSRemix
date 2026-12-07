@@ -192,7 +192,7 @@ jobs:
     - name: Prepare release assets
       run: |
         mkdir -p release-assets
-        for variant in GNOME KDE Cinnamon LTS; do
+        for variant in GNOME KDE Cinnamon; do
           iso=$(find artifacts -type f -name "Fedora-Pop-45-${variant}.iso" -print -quit)
           if [ -z "$iso" ]; then
             echo "Missing verified ISO for ${variant}"
