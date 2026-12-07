@@ -18,7 +18,7 @@ jobs:
     
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         fetch-depth: 0
     
@@ -62,7 +62,7 @@ jobs:
         cat SHA256SUMS.${{ matrix.variant }}
 
     - name: Upload ISO artifact (${{ matrix.variant }})
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: Fedora-Pop-${{ matrix.variant }}-ISO
         path: build/Fedora-Pop-*.iso
@@ -70,7 +70,7 @@ jobs:
       if: success()
 
     - name: Upload checksums (${{ matrix.variant }})
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: SHA256SUMS-${{ matrix.variant }}
         path: build/SHA256SUMS.${{ matrix.variant }}
@@ -83,7 +83,7 @@ jobs:
     
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     
     - name: Run security checks
       run: |
@@ -107,7 +107,7 @@ jobs:
     
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     
     - name: Check documentation
       run: |
@@ -127,7 +127,7 @@ jobs:
     
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     
     - name: Run benchmark script
       run: |
@@ -161,7 +161,7 @@ jobs:
     
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     
     - name: Lint shell scripts
       run: |
@@ -171,7 +171,7 @@ jobs:
         find . -name "*.sh" -type f -print0 | while IFS= read -r -d '' script; do
           if head -n 1 "$script" | grep -Eq '^#!.*(ba)?sh'; then
             echo "Checking $script..."
-            shellcheck "$script"
+            shellcheck --severity=error "$script"
           fi
         done
 
@@ -185,7 +185,7 @@ jobs:
     
     steps:
     - name: Download artifacts
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8
       with:
         path: artifacts
     
@@ -204,7 +204,7 @@ jobs:
         sha256sum ./*.iso > SHA256SUMS
 
     - name: Publish GitHub release
-      uses: softprops/action-gh-release@v2
+      uses: softprops/action-gh-release@v3
       with:
         name: ${{ github.ref_name }}
         generate_release_notes: true

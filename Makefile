@@ -22,7 +22,7 @@ QEMU         ?= qemu-system-x86_64
 OVMF_CODE    ?= /usr/share/OVMF/OVMF_CODE_4M.fd
 OVMF_VARS    ?= /usr/share/OVMF/OVMF_VARS_4M.fd
 
-.PHONY: all gnome kde cinnamon build-lts qemu_bios qemu_uefi verify sha256 clean distclean
+.PHONY: all gnome kde cinnamon lts build-lts qemu_bios qemu_uefi verify sha256 clean distclean
 
 all:
 	bash scripts/build-on-host.sh gnome
@@ -37,6 +37,8 @@ kde:
 
 cinnamon:
 	bash scripts/build-on-host.sh cinnamon
+
+lts: build-lts
 
 build-lts:
 	bash scripts/build-on-host.sh lts

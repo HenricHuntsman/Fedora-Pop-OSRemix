@@ -44,7 +44,7 @@ run_boot() {
     serial="$OUT/$mode.serial.log"
     shot="$OUT/$mode.ppm"
     rm -f "$sock" "$serial" "$shot"
-    args=(-machine q35,accel="$ACCEL" -cpu max -m 4096 -smp 2
+    args=(-machine "q35,accel=$ACCEL" -cpu max -m 4096 -smp 2
           -cdrom "$ISO" -boot order=d -vga std -display none
           -net none -no-reboot
           -monitor "unix:$sock,server,nowait" -serial "file:$serial")
@@ -53,8 +53,8 @@ run_boot() {
         # Use a unique mktemp file so concurrent/repeated runs never collide.
         VARS="$(mktemp /tmp/verify-OVMF_VARS.XXXXXX.fd)"
         cp -f "$OVMF_VARS" "$VARS"
-        args+=(-drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE"
-               -drive if=pflash,format=raw,file="$VARS")
+        args+=(-drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE"
+               -drive "if=pflash,format=raw,file=$VARS")
     fi
     "$QEMU" "${args[@]}" >/dev/null 2>&1 &
     bpid=$!

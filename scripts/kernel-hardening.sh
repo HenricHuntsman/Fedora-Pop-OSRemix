@@ -218,8 +218,9 @@ log_info "Kernel module hardening rules installed"
 log_info "Verifying Secure Boot and module signing configuration..."
 
 # Check if Secure Boot is enabled (optional for security monitoring)
-if [[ -f /sys/firmware/efi/vars/SecureBoot-*/data ]]; then
-    if [[ $(od -An -tx1 /sys/firmware/efi/vars/SecureBoot-*/data | tr -d ' ' | tail -c 1) == "01" ]]; then
+secureboot_var_files=(/sys/firmware/efi/vars/SecureBoot-*/data)
+if [[ -f "${secureboot_var_files[0]}" ]]; then
+    if [[ $(od -An -tx1 "${secureboot_var_files[0]}" | tr -d ' ' | tail -c 1) == "01" ]]; then
         log_info "Secure Boot is enabled"
     else
         log_warn "Secure Boot is not enabled - recommended for security"
