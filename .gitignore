@@ -6,6 +6,8 @@ build/
 *.zip
 *.log.gz
 *.ppm
+kickstart/*.backup*
+kickstart/*.before-*
 
 # Local caches / editor
 .cache/

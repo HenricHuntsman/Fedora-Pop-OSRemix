@@ -31,7 +31,7 @@ repo --name="rpmfusion-nonfree" --mirrorlist=https://mirrors.rpmfusion.org/mirro
 # ---- Packages ----
 # Minimal package selection focused on core functionality
 # Excludes: debuginfo, docs, devel (unless essential)
-%packages --ignoremissing --excludedocs --nobase
+%packages --ignoremissing --excludedocs
 # Minimal workstation
 @^workstation-product-environment
 @standard

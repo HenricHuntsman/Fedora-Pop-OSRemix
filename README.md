@@ -166,3 +166,9 @@ make all                              # all three variants
 ```
 
 UEFI boots GRUB → `Start Fedora Pop`; all variants supported.
+
+## License
+
+Original project code and documentation are licensed under GPL-3.0-only; see
+[LICENSE](LICENSE). Fedora, Pop!_OS, and third-party packages or assets retain
+their respective trademarks and licenses.
