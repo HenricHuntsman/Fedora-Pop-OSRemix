@@ -77,7 +77,7 @@ podman run --rm --privileged \
         syslinux grub2-efi-x64 grub2-efi-x64-cdboot shim-x64 \
         xorriso rsync squashfs-tools \
         anaconda-live anaconda dracut-live \
-        glibc-langpack-en
+        glibc-langpack-en distribution-gpg-keys
 
     # Workaround for livecd-tools issue #258: os.path.ismount() cannot detect
     # bind mounts on the same filesystem, so /sys/fs/selinux and the dnf cache
@@ -86,9 +86,9 @@ podman run --rm --privileged \
     python3 /work/scripts/patch-imgcreate.py
     python3 /work/scripts/patch-rpm-trust.py
 
-    # The fresh installroot has no RPM signing key, so the rpm transaction test
-    # fails with NOKEY. patch-rpm-trust.py imports the Fedora GPG key into the
-    # installroot and keeps signature checking enabled (does not weaken the ISO).
+    # The fresh installroot has no RPM signing keys, so the transaction check
+    # fails with NOKEY. Import Fedora and RPM Fusion keys without disabling
+    # signature checking.
 
     # The kickstart applies the overlay from /run/install/repo/overlay.
     # livecd-creator bind-mounts the build repo there during %post.

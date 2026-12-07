@@ -19,11 +19,31 @@ s = s.replace("gpgcheck=0", "gpgcheck=1")
 anchor = "        repo.enable()"
 
 replacement = """        # DRAGONHUB_RPM_TRUST_V1
+        keys = {
+            "fedora": (
+                "file:///usr/share/pki/rpm-gpg/"
+                "RPM-GPG-KEY-fedora-45-primary"
+            ),
+            "updates": (
+                "file:///usr/share/pki/rpm-gpg/"
+                "RPM-GPG-KEY-fedora-45-primary"
+            ),
+            "rpmfusion-free": (
+                "file:///usr/share/distribution-gpg-keys/rpmfusion/"
+                "RPM-GPG-KEY-rpmfusion-free-fedora-2020"
+            ),
+            "rpmfusion-nonfree": (
+                "file:///usr/share/distribution-gpg-keys/rpmfusion/"
+                "RPM-GPG-KEY-rpmfusion-nonfree-fedora-2020"
+            ),
+        }
+        if repo.id not in keys:
+            raise CreatorError(
+                "No trusted signing key configured for repository "
+                + str(repo.id)
+            )
         repo.gpgcheck = True
-        repo.gpgkey = (
-            "file:///usr/share/pki/rpm-gpg/"
-            "RPM-GPG-KEY-fedora-45-primary",
-        )
+        repo.gpgkey = (keys[repo.id],)
         repo.enable()"""
 
 if s.count(anchor) != 1:
@@ -34,17 +54,24 @@ s = s.replace(anchor, replacement, 1)
 anchor = "        # FIXME: sigcheck?"
 
 replacement = """        import subprocess
+        from pathlib import Path
 
-        key = (
-            "/usr/share/pki/rpm-gpg/"
-            "RPM-GPG-KEY-fedora-45-primary"
+        keys = (
+            "/usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary",
+            "/usr/share/distribution-gpg-keys/rpmfusion/"
+            "RPM-GPG-KEY-rpmfusion-free-fedora-2020",
+            "/usr/share/distribution-gpg-keys/rpmfusion/"
+            "RPM-GPG-KEY-rpmfusion-nonfree-fedora-2020",
         )
 
-        subprocess.run(
-            ["rpmkeys", "--root", self.conf.installroot,
-             "--import", key],
-            check=True,
-        )
+        for key in keys:
+            if not Path(key).is_file():
+                raise CreatorError("RPM signing key is missing: " + key)
+            subprocess.run(
+                ["rpmkeys", "--root", self.conf.installroot,
+                 "--import", key],
+                check=True,
+            )
 
         for pkg in dlpkgs:
             result, message = self.package_signature_check(pkg)
