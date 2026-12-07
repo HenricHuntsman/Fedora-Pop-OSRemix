@@ -598,16 +598,15 @@ bootloader --append="quiet splash console=tty0 console=ttyS0,115200n8 "
 %post --erroronfail
 set -eux
 
-# Overlay is staged by the build. livecd-creator bind-mounts the build repo
-# at /run/install/repo during %post; fall back to other known locations.
-OVERLAY=""
-for c in /mnt/fedora-pop-overlay /run/install/repo/overlay /mnt/install/repo/overlay /run/install/overlay /work/overlay; do
-    if [ -d "$c" ]; then OVERLAY="$c"; break; fi
-done
-echo "[fedora-pop-kde] overlay source: ${OVERLAY:-<none>}"
-if [ -n "$OVERLAY" ]; then
-    rsync -a "$OVERLAY"/ /
+# Use only the prepared overlay bind-mounted by patch-imgcreate.py.
+# Never fall back to the unfiltered source tree.
+OVERLAY=/mnt/fedora-pop-overlay
+if [ ! -d "$OVERLAY" ]; then
+    echo "Missing prepared Fedora-Pop overlay" >&2
+    exit 1
 fi
+echo "Prepared overlay source: $OVERLAY"
+rsync -a "$OVERLAY"/ /
 
 # ---- Plymouth: select the Fedora-Pop boot theme (RPM-conflict-free) ----
 # Fedora's plymouth-theme-spinner RPM owns /usr/share/plymouth/themes/spinner,
