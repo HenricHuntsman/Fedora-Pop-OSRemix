@@ -98,13 +98,24 @@ podman run --rm --privileged \
         /run/install/repo/overlay \
         "$FEDORA_POP_INCLUDE_TEST_AUTOINSTALL"
 
-    mkdir -p /work/build
+    # Keep image-builder scratch files on the workspace filesystem instead of
+    # the container writable layer, and record byte and inode capacity.
+    mkdir -p /work/build/tmp
+    df -h /work/build/tmp /var/tmp
+    df -i /work/build/tmp /var/tmp
     cd /work/build
     livecd-creator \
+        --tmpdir=/work/build/tmp \
         --config=/work/'"$KICKSTART"' \
         --fslabel='"$LABEL"' \
         --flat-squashfs \
-        --cache=/work/build/cache
+        --cache=/work/build/cache || {
+            status=$?
+            echo "ISO creation failed; filesystem capacity at failure:" >&2
+            df -h || true
+            df -i || true
+            exit "$status"
+        }
 
     echo ">> Build complete"
   '

@@ -10,16 +10,18 @@ on:
     - cron: '0 2 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   performance-baseline:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup Python
         uses: actions/setup-python@v7
@@ -55,101 +57,62 @@ jobs:
         run: |
           ./scripts/ci-performance-baseline.sh .github/performance-baselines github-output
 
-      - name: Create performance comment
-        if: github.event_name == 'pull_request'
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const fs = require('fs');
-            const metrics = JSON.parse(fs.readFileSync('.github/performance-baselines/metrics.json', 'utf8'));
-            const sys = metrics.system;
-
-            const comment = `## 📊 Performance Baseline
-
-            **System Metrics:**
-            - CPU Usage: ${sys.cpu_usage_percent}%
-            - Memory: ${sys.memory_used_mb}MB / ${sys.memory_total_mb}MB (${sys.memory_usage_percent}%)
-            - Disk Usage: ${sys.disk_usage_percent}%
-            - Load Average: ${sys.load_average}
-            - Processes: ${sys.processes_running}
-
-            **Generated:** ${new Date(metrics.timestamp).toUTCString()}`;
-
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: comment
-            });
+      - name: Record runner performance summary
+        run: |
+          printf '## Runner performance snapshot\n\nThese are CI runner metrics, not installed DragonNova performance.\n\n' >> "$GITHUB_STEP_SUMMARY"
+          cat .github/performance-baselines/metrics.json >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload performance artifacts
-        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: performance-baseline
-          path: .github/performance-baselines/
+          path: |
+            .github/performance-baselines/baseline.json
+            .github/performance-baselines/metrics.json
+            .github/performance-baselines/performance_report.txt
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 30
 
-      - name: Commit baseline updates
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: |
-          git config --local user.email "action@github.com"
-          git config --local user.name "GitHub Action"
-          git add .github/performance-baselines/baseline.json || true
-          git commit -m "Update performance baseline" || true
-          git push || true
-
   regression-detection:
+    name: Runner resource threshold checks
+    needs: performance-baseline
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      issues: write
-      pull-requests: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 
-      - name: Check baseline availability
-        id: baseline
-        run: |
-          if [ -f .github/performance-baselines/baseline.json ]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Performance regression check skipped: no committed baseline exists yet."
-          fi
+      - name: Download current workflow baseline policy
+        uses: actions/download-artifact@v8
+        with:
+          name: performance-baseline
+          path: .github/performance-baselines
 
-      - name: Install dependencies
-        if: steps.baseline.outputs.available == 'true'
+      - name: Validate resource threshold checks
         run: |
+          bash tests/check-performance-thresholds.sh
+
+      - name: Check runner resource thresholds
+        run: |
+          test -s .github/performance-baselines/baseline.json
           sudo apt-get update
           sudo apt-get install -y python3-psutil
           pip install psutil
-
-      - name: Run performance regression tests
-        if: steps.baseline.outputs.available == 'true'
-        run: |
-          chmod +x scripts/ci-performance-baseline.sh
           ./scripts/ci-performance-baseline.sh .github/performance-baselines detect
 
-      - name: Comment on regression
-        if: failure() && steps.baseline.outputs.available == 'true'
-        uses: actions/github-script@v9
-        with:
-          script: |
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: '⚠️ **Performance Regression Detected** - Review the performance baseline artifacts for details.'
-            });
+      - name: Summarize resource check failure
+        if: failure()
+        run: |
+          echo 'Runner resource threshold check failed; inspect the job log. This is not an installed OS benchmark.' >> "$GITHUB_STEP_SUMMARY"
 
   profiling-suite:
     runs-on: ubuntu-latest
@@ -158,6 +121,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup Python
         uses: actions/setup-python@v7

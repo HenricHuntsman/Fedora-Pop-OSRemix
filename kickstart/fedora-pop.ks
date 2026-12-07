@@ -27,13 +27,13 @@ rootpw --iscrypted --lock
 user --name=pop --groups=wheel
 
 # ---- Filesystem ----
-# `part /` gives the installroot a dedicated 12 GiB ext4 image (the container's
-# /var/tmp is too small). --flat-squashfs then squashes that root filesystem
+# `part /` gives the live installroot a 24 GiB ext4 image. The 12 GiB image
+# exhausted space during the Fedora 45 RPM transaction. --flat-squashfs squashes the root filesystem
 # directly into /LiveOS/squashfs.img (no nested rootfs.img), which is what the
 # live initramfs (dracut-live) expects in order to boot.
 zerombr
 clearpart --all --initlabel
-part / --fstype=ext4 --size=12288
+part / --fstype=ext4 --size=24576
 
 # ---- Repositories ----
 # Match the Fedora 45 container repos ($releasever expands to 45).
@@ -64,6 +64,7 @@ mokutil
 # pollcdrom) that 99-liveos.conf requests; without it dracut cannot build the
 # live initramfs and the ISO has no initrd0.img.
 dracut-live
+kernel
 
 # Installer (Anaconda) — REQUIRED so the live ISO can actually install to disk.
 # livecd-creator does NOT pull these in automatically; without them the image
@@ -595,20 +596,26 @@ echo "[fedora-pop] initramfs KVER=${KVER:-<none>}"
 # initramfs never got the fedora-pop theme -> early boot showed the default
 # splash. Force a rebuild so plymouthd.conf (Theme=fedora-pop) and the theme
 # assets are baked into the initramfs, then self-verify.
-if [ -n "$KVER" ]; then
-    mkdir -p /var/tmp
-    TMPDIR=/var/tmp dracut -f "/boot/initramfs-$KVER.img" "$KVER" \
-        > /var/log/fp-dracut.log 2>&1 || true
-    echo "[fedora-pop] dracut done; tail of log:"
-    tail -5 /var/log/fp-dracut.log || true
-    ls -l "/boot/initramfs-$KVER.img" || true
-    # Self-verify: the fedora-pop theme must be present in the initramfs.
-    if lsinitrd "/boot/initramfs-$KVER.img" 2>/dev/null | grep -q 'fedora-pop'; then
-        echo "[fedora-pop] VERIFIED: fedora-pop theme present in initramfs"
-    else
-        echo "[fedora-pop] WARNING: fedora-pop theme NOT in initramfs (early boot will use default)"
-    fi
+if [ -z "$KVER" ]; then
+    echo "[fedora-pop] ERROR: no installed kernel under /usr/lib/modules" >&2
+    exit 1
 fi
+mkdir -p /var/tmp
+if ! TMPDIR=/var/tmp dracut -f "/boot/initramfs-$KVER.img" "$KVER" \
+    > /var/log/fp-dracut.log 2>&1; then
+    cat /var/log/fp-dracut.log >&2
+    exit 1
+fi
+test -s "/boot/initramfs-$KVER.img" || {
+    echo "[fedora-pop] ERROR: dracut did not create the live initramfs" >&2
+    exit 1
+}
+# Self-verify: the fedora-pop theme must be present in the initramfs.
+if ! lsinitrd "/boot/initramfs-$KVER.img" 2>/dev/null | grep -q 'fedora-pop'; then
+    echo "[fedora-pop] ERROR: fedora-pop theme missing from initramfs" >&2
+    exit 1
+fi
+echo "[fedora-pop] VERIFIED: fedora-pop theme present in initramfs"
 
 # Rebuild schema + icon caches so defaults take effect first boot
 glib-compile-schemas /usr/share/glib-2.0/schemas || true

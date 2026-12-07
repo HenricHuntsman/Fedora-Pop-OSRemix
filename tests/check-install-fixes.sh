@@ -84,6 +84,43 @@ for ks in "$HERE/kickstart/fedora-pop.ks" \
     fi
 done
 
+# 9. Desktop Kickstarts must install a kernel before generating the live initramfs.
+for ks in "$HERE/kickstart/fedora-pop.ks" \
+          "$HERE/kickstart/fedora-pop-kde.ks" \
+          "$HERE/kickstart/fedora-pop-cinnamon.ks"; do
+    if grep -Eq '^kernel([[:space:]]|$)' "$ks" 2>/dev/null; then
+        ok "$(basename "$ks") explicitly installs the kernel"
+    else
+        fail "$(basename "$ks") does not explicitly install the kernel"
+    fi
+done
+
+# 10. The live installroot needs sufficient room for the Fedora 45 transaction.
+for ks in "$HERE/kickstart/fedora-pop.ks" \
+          "$HERE/kickstart/fedora-pop-kde.ks" \
+          "$HERE/kickstart/fedora-pop-cinnamon.ks" \
+          "$HERE/kickstart/fedora-pop-lts.ks"; do
+    root_size="$(sed -nE 's/^part \/ --fstype=ext4 --size=([0-9]+)$/\1/p' "$ks")"
+    if [[ "$root_size" =~ ^[0-9]+$ ]] && (( root_size >= 24576 )); then
+        ok "$(basename "$ks") installroot is at least 24 GiB"
+    else
+        fail "$(basename "$ks") installroot must be at least 24 GiB"
+    fi
+done
+
+# 11. Cinnamon must create the LightDM drop-in directory before writing into it.
+if awk '
+    /^[[:space:]]*mkdir -p \/etc\/lightdm\/lightdm\.conf\.d$/ { mkdir_line = NR }
+    /^[[:space:]]*cat > \/etc\/lightdm\/lightdm\.conf\.d\/50-pop-desktop\.conf/ {
+        write_line = NR
+    }
+    END { exit !(mkdir_line > 0 && write_line > mkdir_line) }
+' "$HERE/kickstart/fedora-pop-cinnamon.ks"; then
+    ok "Cinnamon creates the LightDM drop-in directory before writing its config"
+else
+    fail "Cinnamon does not create the LightDM drop-in directory before writing its config"
+fi
+
 if [ "$rc" -eq 0 ]; then
     echo "RESULT: PASS"
 else
