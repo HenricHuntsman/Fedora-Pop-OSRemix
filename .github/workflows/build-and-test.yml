@@ -8,9 +8,39 @@ on:
     branches: [ master, main ]
 
 jobs:
+  validate-kickstarts:
+    name: Validate Kickstarts and regressions
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.12'
+
+    - name: Install Kickstart validator
+      run: python -m pip install pykickstart
+
+    - name: Validate every Kickstart
+      run: |
+        for ks in kickstart/*.ks; do
+          echo "Validating $ks"
+          ksvalidator "$ks"
+        done
+
+    - name: Run offline regression tests
+      run: |
+        bash tests/check-install-fixes.sh
+        bash tests/check-plymouth-cursor-fixes.sh
+        bash tests/prepare-build-overlay-test.sh
+
   build:
     name: Build ISOs
     runs-on: ubuntu-latest
+    needs: validate-kickstarts
     strategy:
       matrix:
         variant: [gnome, kde, cinnamon, lts]
@@ -92,9 +122,6 @@ jobs:
           kickstart/fedora-pop-kde.ks \
           kickstart/fedora-pop-cinnamon.ks
         echo "✅ Security scan complete"
-
-    - name: Verify test installer is excluded from production overlay
-      run: bash tests/prepare-build-overlay-test.sh
 
     - name: Check for telemetry
       run: |
@@ -184,7 +211,7 @@ jobs:
   release:
     name: Publish Tagged Release
     runs-on: ubuntu-latest
-    needs: [build, security-scan, documentation, quality]
+    needs: [build, validate-kickstarts, security-scan, documentation, quality]
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
