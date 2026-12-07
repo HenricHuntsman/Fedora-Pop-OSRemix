@@ -1,0 +1,113 @@
+# Fedora Pop!_OSRemix Prometheus Alert Rules
+# Located in /etc/prometheus/rules/fedora-pop-alerts.yml
+
+groups:
+  - name: fedora_pop_performance
+    interval: 30s
+    rules:
+      # CPU Alerts
+      - alert: HighCPUUsage
+        expr: node_cpu_seconds_total{mode="system"} > 0.8
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage detected"
+          description: "CPU usage is {{ $value }}%"
+
+      # Memory Alerts
+      - alert: HighMemoryUsage
+        expr: (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) < 0.1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage"
+          description: "Less than 10% memory available"
+
+      - alert: CriticalMemoryUsage
+        expr: (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) < 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Critical memory usage"
+          description: "Less than 5% memory available"
+
+      # Disk Alerts
+      - alert: DiskSpaceRunningOut
+        expr: (node_filesystem_avail_bytes / node_filesystem_size_bytes) < 0.1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk space running out"
+          description: "Less than 10% disk space on {{ $labels.device }}"
+
+      - alert: DiskSpaceCritical
+        expr: (node_filesystem_avail_bytes / node_filesystem_size_bytes) < 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Disk space critical"
+          description: "Less than 5% disk space on {{ $labels.device }}"
+
+      # Disk I/O Alerts
+      - alert: HighDiskIO
+        expr: rate(node_disk_reads_completed_total[5m]) + rate(node_disk_writes_completed_total[5m]) > 1000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High disk I/O activity"
+          description: "Disk I/O exceeds 1000 ops/s on {{ $labels.device }}"
+
+      # Network Alerts
+      - alert: HighNetworkTraffic
+        expr: (rate(node_network_receive_bytes_total[5m]) + rate(node_network_transmit_bytes_total[5m])) > 1000000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High network traffic"
+          description: "Network traffic on {{ $labels.device }} exceeds 1MB/s"
+
+      # Thermal Alerts
+      - alert: HighSystemTemperature
+        expr: node_hwmon_temp_celsius > 80
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High system temperature"
+          description: "Temperature is {{ $value }}°C on {{ $labels.label_name }}"
+
+      - alert: CriticalSystemTemperature
+        expr: node_hwmon_temp_celsius > 95
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Critical system temperature"
+          description: "Temperature is {{ $value }}°C on {{ $labels.label_name }}"
+
+      # System Load Alerts
+      - alert: HighSystemLoad
+        expr: node_load5 > on(instance) count(node_cpu_seconds_total{mode="idle"}) by (instance)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High system load"
+          description: "System load average is {{ $value }}"
+
+      # Process Alerts
+      - alert: HighProcessCount
+        expr: node_processes_running > 500
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High number of processes"
+          description: "{{ $value }} processes currently running"

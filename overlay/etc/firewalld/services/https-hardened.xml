@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<service>
+  <short>HTTPS-Hardened</short>
+  <description>Fedora Pop!_OS Remix - Hardened HTTPS Service
+HyperText Transfer Protocol Secure (HTTPS) with enhanced security rules and TLS requirements.</description>
+  <port protocol="tcp" port="443"/>
+  <destination ipv="ipv4" address="0.0.0.0/0"/>
+  <destination ipv="ipv6" address="::/0"/>
+</service>

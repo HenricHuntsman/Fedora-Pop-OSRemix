@@ -1,0 +1,169 @@
+#!/bin/bash
+#
+# Fedora-Pop Smart Package Installer
+# Intelligent package installation with dependency resolution
+#
+
+set -euo pipefail
+
+# Color codes
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+log_info() { echo -e "${BLUE}[*]${NC} $*"; }
+log_success() { echo -e "${GREEN}[✓]${NC} $*"; }
+log_error() { echo -e "${RED}[✗]${NC} $*" >&2; }
+log_warn() { echo -e "${YELLOW}[!]${NC} $*"; }
+
+show_help() {
+    cat << 'EOF'
+Fedora-Pop Smart Package Installer
+
+USAGE:
+    fp-install [OPTIONS] PACKAGES...
+
+OPTIONS:
+    -y, --yes           Skip confirmation
+    -d, --deps-only     Install only dependencies
+    -s, --search        Search for package first
+    --no-deps           Don't install dependencies
+    -v, --verbose       Verbose output
+    -h, --help          Show this help
+
+EXAMPLES:
+    # Install package
+    fp-install gcc
+
+    # Install multiple packages
+    fp-install git python3 nodejs
+
+    # Install with auto-confirmation
+    fp-install -y vim
+
+    # Search before install
+    fp-install -s "C compiler"
+
+EOF
+}
+
+# Check if running as root
+require_root() {
+    if [[ $EUID -ne 0 ]]; then
+        log_error "This command requires root privileges"
+        return 1
+    fi
+}
+
+# Search for package before install
+search_package() {
+    local package="$1"
+    
+    log_info "Searching for: $package"
+    
+    dnf search "$package" --cacheonly 2>/dev/null | head -20 || {
+        log_warn "Could not search offline, searching online..."
+        dnf search "$package" 2>/dev/null | head -20 || return 1
+    }
+}
+
+# Install packages
+install_packages() {
+    require_root || return 1
+    
+    local packages=("$@")
+    local skip_confirm=false
+    local search_first=false
+    local install_deps=true
+    
+    # Parse common options
+    local filtered_packages=()
+    for pkg in "${packages[@]}"; do
+        case "$pkg" in
+            -y|--yes) skip_confirm=true ;;
+            -s|--search) search_first=true ;;
+            --no-deps) install_deps=false ;;
+            *) filtered_packages+=("$pkg") ;;
+        esac
+    done
+    
+    if [[ ${#filtered_packages[@]} -eq 0 ]]; then
+        log_error "No packages specified"
+        return 1
+    fi
+    
+    # Search if requested
+    if [[ "$search_first" == "true" ]]; then
+        for pkg in "${filtered_packages[@]}"; do
+            search_package "$pkg"
+            echo
+        done
+    fi
+    
+    # Confirm installation
+    if [[ "$skip_confirm" != "true" ]]; then
+        log_warn "About to install: ${filtered_packages[*]}"
+        read -p "Continue? [y/N]: " confirm
+        
+        if [[ "$confirm" != "y" && "$confirm" != "Y" ]]; then
+            log_warn "Installation cancelled"
+            return 0
+        fi
+    fi
+    
+    # Install
+    log_info "Installing packages..."
+    
+    if [[ "$install_deps" == "true" ]]; then
+        dnf install -y "${filtered_packages[@]}" || {
+            log_error "Installation failed"
+            return 1
+        }
+    else
+        dnf install -y --setopt=install_weak_deps=False "${filtered_packages[@]}" || {
+            log_error "Installation failed"
+            return 1
+        }
+    fi
+    
+    log_success "Installation complete"
+}
+
+# Main
+main() {
+    if [[ $# -eq 0 ]]; then
+        show_help
+        return 1
+    fi
+    
+    local packages=()
+    local options=()
+    
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -y|--yes|-d|--deps-only|-s|--search|--no-deps|-v|--verbose)
+                options+=("$1")
+                shift
+                ;;
+            -h|--help)
+                show_help
+                return 0
+                ;;
+            -*)
+                log_error "Unknown option: $1"
+                return 1
+                ;;
+            *)
+                packages+=("$1")
+                shift
+                ;;
+        esac
+    done
+    
+    install_packages "${packages[@]}" "${options[@]}"
+}
+
+main "$@"

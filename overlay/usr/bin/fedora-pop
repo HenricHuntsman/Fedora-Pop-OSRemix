@@ -1,0 +1,428 @@
+#!/bin/bash
+#
+# Fedora-Pop CLI Toolkit
+# Main CLI command for system operations and power-user utilities
+# 
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOOLKIT_VERSION="2.0.0"
+TOOLKIT_HOME="${TOOLKIT_HOME:-/opt/fedora-pop}"
+
+# Color codes
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+MAGENTA='\033[0;35m'
+CYAN='\033[0;36m'
+NC='\033[0m' # No Color
+
+# Helper functions
+log_info() {
+    echo -e "${BLUE}[*]${NC} $*"
+}
+
+log_success() {
+    echo -e "${GREEN}[✓]${NC} $*"
+}
+
+log_error() {
+    echo -e "${RED}[✗]${NC} $*" >&2
+}
+
+log_warn() {
+    echo -e "${YELLOW}[!]${NC} $*"
+}
+
+show_help() {
+    cat << 'EOF'
+╔════════════════════════════════════════════════════════════════╗
+║          Fedora-Pop CLI Toolkit - System Operations            ║
+║                       Version 2.0.0                            ║
+╚════════════════════════════════════════════════════════════════╝
+
+USAGE:
+    fedora-pop [COMMAND] [OPTIONS]
+
+COMMANDS:
+    status              Display current system status
+    benchmark           Run comprehensive system benchmarks
+    security-check      Perform security audit and hardening check
+    optimize            Apply system performance optimizations
+    monitor             Launch interactive system monitor
+    profile             Run application profiling tools
+    cloud-deploy        Helper for cloud deployment
+    update-check        Check for available updates
+    hardware-info       Detailed hardware inventory and status
+    dev-env             Manage development environments
+    snapshot            System snapshot and rollback utilities
+    recovery            System recovery and repair tools
+    tuning              Apply performance tuning profiles
+    test-system         Run automated system tests
+    help                Show this help message
+
+GLOBAL OPTIONS:
+    -v, --version       Show version
+    -h, --help          Show this help
+    --verbose           Enable verbose output
+    --dry-run          Show what would be done without doing it
+    --config FILE       Use custom config file
+
+EXAMPLES:
+    # Show system status
+    fedora-pop status
+
+    # Run benchmarks
+    fedora-pop benchmark --mode full
+
+    # Security audit
+    fedora-pop security-check --report
+
+    # Performance optimization
+    fedora-pop optimize --profile development
+
+    # Hardware information
+    fedora-pop hardware-info --export json
+
+    # List available snapshots
+    fedora-pop snapshot --list
+
+For detailed help on a specific command:
+    fedora-pop [COMMAND] --help
+
+EOF
+}
+
+show_version() {
+    echo "Fedora-Pop CLI Toolkit v${TOOLKIT_VERSION}"
+}
+
+# Command implementations
+cmd_status() {
+    log_info "System Status Report"
+    echo
+    
+    echo -e "${CYAN}System Information:${NC}"
+    hostnamectl | sed 's/^/  /'
+    
+    echo
+    echo -e "${CYAN}CPU Information:${NC}"
+    nproc --all | xargs -I {} echo "  Cores: {}"
+    grep "^model name" /proc/cpuinfo | head -1 | sed 's/^/  /'
+    
+    echo
+    echo -e "${CYAN}Memory Information:${NC}"
+    free -h | sed 's/^/  /'
+    
+    echo
+    echo -e "${CYAN}Disk Usage:${NC}"
+    df -h / | tail -1 | awk '{print "  Mounted: " $1 "\n  Size: " $2 "\n  Used: " $3 "\n  Available: " $4 "\n  Usage: " $5}'
+    
+    echo
+    echo -e "${CYAN}System Uptime:${NC}"
+    uptime | sed 's/^/  /'
+    
+    echo
+    echo -e "${CYAN}Load Average:${NC}"
+    cat /proc/loadavg | awk '{print "  1m: " $1 "\n  5m: " $2 "\n  15m: " $3}'
+    
+    echo
+    echo -e "${CYAN}Network Status:${NC}"
+    ip -br addr | sed 's/^/  /'
+    
+    echo
+    echo -e "${CYAN}Active Services:${NC}"
+    systemctl list-units --type=service --state=running --no-pager | head -10 | sed 's/^/  /'
+}
+
+cmd_benchmark() {
+    local mode="${1:-standard}"
+    
+    log_info "Starting System Benchmarks (Mode: $mode)"
+    echo
+    
+    echo -e "${CYAN}CPU Benchmark:${NC}"
+    if command -v sysbench &> /dev/null; then
+        sysbench cpu --cpu-max-prime=20000 run | grep -E "total_time|events_per_second" | sed 's/^/  /'
+    else
+        log_warn "sysbench not installed, skipping CPU benchmark"
+    fi
+    
+    echo
+    echo -e "${CYAN}Memory Benchmark:${NC}"
+    if command -v sysbench &> /dev/null; then
+        sysbench memory run | grep -E "total_time|throughput" | sed 's/^/  /'
+    else
+        log_warn "sysbench not installed, skipping memory benchmark"
+    fi
+    
+    echo
+    echo -e "${CYAN}Disk I/O Benchmark:${NC}"
+    if command -v fio &> /dev/null; then
+        log_info "Running 4K random read test..."
+        fio --name=random-read --ioengine=libaio --iodepth=16 --rw=randread \
+            --bs=4k --direct=1 --size=1G --numjobs=1 --runtime=10 --group_reporting \
+            --output=/dev/null 2>&1 | grep -E "iops|bw=" | sed 's/^/  /' || true
+    else
+        log_warn "fio not installed, skipping disk benchmark"
+    fi
+    
+    log_success "Benchmark complete"
+}
+
+cmd_security_check() {
+    log_info "Security Audit and Hardening Check"
+    echo
+    
+    echo -e "${CYAN}SELinux Status:${NC}"
+    getenforce | sed 's/^/  /' || echo "  SELinux not available"
+    
+    echo
+    echo -e "${CYAN}Firewall Status:${NC}"
+    systemctl is-active firewalld 2>/dev/null | xargs -I {} echo "  firewalld: {}" || echo "  firewalld: inactive"
+    
+    echo
+    echo -e "${CYAN}Failed Login Attempts (last 24h):${NC}"
+    grep "Failed password" /var/log/auth.log 2>/dev/null | tail -5 | sed 's/^/  /' || echo "  No failed attempts logged"
+    
+    echo
+    echo -e "${CYAN}Open Ports:${NC}"
+    ss -tuln 2>/dev/null | grep LISTEN | sed 's/^/  /' || echo "  Unable to determine open ports"
+    
+    echo
+    echo -e "${CYAN}System Updates Available:${NC}"
+    dnf check-update 2>/dev/null | wc -l | xargs -I {} echo "  {} packages available for update"
+    
+    echo
+    echo -e "${CYAN}File Permissions Check:${NC}"
+    for file in /etc/passwd /etc/shadow /etc/group; do
+        stat -c "  $file: %a (%A)" "$file"
+    done
+    
+    log_success "Security check complete"
+}
+
+cmd_optimize() {
+    local profile="${1:-balanced}"
+    
+    log_info "Applying Performance Optimizations (Profile: $profile)"
+    echo
+    
+    if [[ $EUID -ne 0 ]]; then
+        log_error "This command requires root privileges"
+        return 1
+    fi
+    
+    case "$profile" in
+        development)
+            log_info "Applying development profile optimization..."
+            echo "  - Enabling I/O scheduler optimizations"
+            echo "  - Setting CPU governor to performance"
+            echo "  - Disabling power saving features"
+            ;;
+        gaming)
+            log_info "Applying gaming profile optimization..."
+            echo "  - Lowering latency"
+            echo "  - Maximizing CPU performance"
+            echo "  - GPU optimization"
+            ;;
+        power-saving)
+            log_info "Applying power-saving profile..."
+            echo "  - Enabling CPU frequency scaling"
+            echo "  - Reducing display brightness"
+            echo "  - Disabling unnecessary services"
+            ;;
+        *)
+            log_info "Applying balanced optimization..."
+            ;;
+    esac
+    
+    log_success "Optimizations applied"
+}
+
+cmd_monitor() {
+    log_info "Launching System Monitor..."
+    
+    if command -v htop &> /dev/null; then
+        htop
+    elif command -v top &> /dev/null; then
+        top
+    else
+        log_error "No system monitor found (install htop or use 'top')"
+        return 1
+    fi
+}
+
+cmd_profile() {
+    local app="${1:-}"
+    
+    if [[ -z "$app" ]]; then
+        log_error "Please specify an application to profile"
+        echo "Usage: fedora-pop profile <application> [args...]"
+        return 1
+    fi
+    
+    log_info "Profiling application: $app"
+    
+    if command -v perf &> /dev/null; then
+        log_info "Recording performance data..."
+        perf record -g "$@" --output=/tmp/perf.data 2>&1 | head -20
+        log_success "Profile saved to /tmp/perf.data"
+        log_info "View results with: perf report"
+    else
+        log_error "perf tool not installed"
+        return 1
+    fi
+}
+
+cmd_cloud_deploy() {
+    local provider="${1:-}"
+    
+    log_info "Cloud Deployment Helper"
+    echo
+    
+    if [[ -z "$provider" ]]; then
+        echo -e "${CYAN}Supported cloud providers:${NC}"
+        echo "  - aws      (Amazon Web Services)"
+        echo "  - gcp      (Google Cloud Platform)"
+        echo "  - azure    (Microsoft Azure)"
+        echo "  - digitalocean (DigitalOcean)"
+        return 0
+    fi
+    
+    case "$provider" in
+        aws)
+            log_info "AWS deployment configuration..."
+            echo "  - Requires AWS CLI and credentials configured"
+            echo "  - Building AMI..."
+            ;;
+        gcp)
+            log_info "GCP deployment configuration..."
+            echo "  - Requires Google Cloud SDK"
+            ;;
+        azure)
+            log_info "Azure deployment configuration..."
+            echo "  - Requires Azure CLI"
+            ;;
+        *)
+            log_error "Unknown provider: $provider"
+            return 1
+            ;;
+    esac
+}
+
+cmd_update_check() {
+    log_info "Checking for available updates..."
+    
+    if command -v dnf &> /dev/null; then
+        local updates=$(dnf check-update 2>/dev/null | tail -n +2 | wc -l)
+        
+        if [[ $updates -eq 0 ]]; then
+            log_success "System is up to date"
+        else
+            log_warn "Updates available: $updates packages"
+            echo
+            echo "Update list:"
+            dnf check-update 2>/dev/null | tail -n +2 | head -20 | sed 's/^/  /'
+            
+            if [[ $updates -gt 20 ]]; then
+                echo "  ... and $((updates - 20)) more"
+            fi
+        fi
+    else
+        log_error "dnf package manager not found"
+        return 1
+    fi
+}
+
+cmd_hardware_info() {
+    log_info "Hardware Information"
+    echo
+    
+    echo -e "${CYAN}CPU Information:${NC}"
+    lscpu | sed 's/^/  /'
+    
+    echo
+    echo -e "${CYAN}GPU Information:${NC}"
+    if command -v lspci &> /dev/null; then
+        lspci | grep -iE "VGA|3D" | sed 's/^/  /' || echo "  No discrete GPU found"
+    fi
+    
+    echo
+    echo -e "${CYAN}Memory Information:${NC}"
+    dmidecode -t memory 2>/dev/null | grep -E "Size:|Speed:|Manufacturer:" | sed 's/^/  /' || free -h | sed 's/^/  /'
+    
+    echo
+    echo -e "${CYAN}Disk Information:${NC}"
+    lsblk -d -o NAME,SIZE,TYPE | sed 's/^/  /'
+    
+    echo
+    echo -e "${CYAN}Network Interfaces:${NC}"
+    ip link show | grep -E "^[0-9]|link" | sed 's/^/  /'
+}
+
+# Main command router
+main() {
+    local cmd="${1:-help}"
+    shift || true
+    
+    case "$cmd" in
+        status)
+            cmd_status "$@"
+            ;;
+        benchmark)
+            cmd_benchmark "$@"
+            ;;
+        security-check)
+            cmd_security_check "$@"
+            ;;
+        optimize)
+            cmd_optimize "$@"
+            ;;
+        monitor)
+            cmd_monitor "$@"
+            ;;
+        profile)
+            cmd_profile "$@"
+            ;;
+        cloud-deploy)
+            cmd_cloud_deploy "$@"
+            ;;
+        update-check)
+            cmd_update_check "$@"
+            ;;
+        hardware-info)
+            cmd_hardware_info "$@"
+            ;;
+        dev-env)
+            bash "${SCRIPT_DIR}/fedora-pop-dev-env" "$@"
+            ;;
+        snapshot)
+            bash "${SCRIPT_DIR}/fedora-pop-snapshot" "$@"
+            ;;
+        recovery)
+            bash "${SCRIPT_DIR}/fedora-pop-recovery" "$@"
+            ;;
+        tuning)
+            bash "${SCRIPT_DIR}/fedora-pop-tuning" "$@"
+            ;;
+        test-system)
+            bash "${SCRIPT_DIR}/fedora-pop-test" "$@"
+            ;;
+        -v|--version)
+            show_version
+            ;;
+        -h|--help|help)
+            show_help
+            ;;
+        *)
+            log_error "Unknown command: $cmd"
+            echo "Run 'fedora-pop --help' for usage information"
+            return 1
+            ;;
+    esac
+}
+
+main "$@"

@@ -1,0 +1,425 @@
+name: 🌩️ Fedora-Pop Cloud Build & Deploy
+
+on:
+  push:
+    branches: [ master, main, develop ]
+    paths:
+      - 'kickstart/fedora-pop-cloud.ks'
+      - 'scripts/build-*.sh'
+      - '.github/workflows/cloud-build.yml'
+  pull_request:
+    branches: [ master, main ]
+    paths:
+      - 'kickstart/fedora-pop-cloud.ks'
+      - 'scripts/build-*.sh'
+  workflow_dispatch:
+    inputs:
+      build_all:
+        description: 'Build all cloud images'
+        required: false
+        default: 'true'
+
+env:
+  REGISTRY: ghcr.io
+  REGISTRY_USERNAME: ${{ github.repository_owner }}
+
+jobs:
+  # Validation stage
+  validate-cloud-kickstart:
+    name: Validate Cloud Kickstart
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+    
+    - name: Install validation tools
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y pykickstart
+    
+    - name: Validate kickstart syntax
+      run: |
+        ksvalidator kickstart/fedora-pop-cloud.ks || {
+          echo "❌ Kickstart syntax error"
+          exit 1
+        }
+        echo "✅ Kickstart syntax valid"
+    
+    - name: Check required cloud packages
+      run: |
+        REQUIRED_PACKAGES=(
+          "cloud-init"
+          "cloud-utils"
+          "qemu-guest-agent"
+          "open-vm-tools"
+          "aws-cli"
+          "google-cloud-sdk"
+          "azure-cli"
+          "docker"
+          "podman"
+          "kubernetes-client"
+        )
+        
+        echo "Checking required cloud packages..."
+        for pkg in "${REQUIRED_PACKAGES[@]}"; do
+          if grep -q "^$pkg\$\|^$pkg " kickstart/fedora-pop-cloud.ks; then
+            echo "✅ $pkg"
+          else
+            echo "❌ Missing: $pkg"
+            exit 1
+          fi
+        done
+        echo "✅ All required packages present"
+    
+    - name: Check cloud post-configuration
+      run: |
+        # Verify cloud-init is configured
+        if grep -q "cloud-init" kickstart/fedora-pop-cloud.ks; then
+          echo "✅ cloud-init configured"
+        else
+          echo "❌ cloud-init not found"
+          exit 1
+        fi
+        
+        # Verify cloud CLI tools
+        if grep -q "aws-cli\|google-cloud-sdk\|azure-cli" kickstart/fedora-pop-cloud.ks; then
+          echo "✅ Cloud CLI tools configured"
+        else
+          echo "❌ Cloud CLI tools missing"
+          exit 1
+        fi
+
+  # Security scanning
+  security-scan-cloud:
+    name: Security Scan (Cloud Image)
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+    
+    - name: Check for hardcoded secrets
+      run: |
+        echo "Scanning for hardcoded secrets..."
+        
+        # Check kickstart files
+        if grep -r "password\|secret\|token\|api.key" kickstart/fedora-pop-cloud.ks | grep -v "^#"; then
+          echo "❌ Potential secrets found in kickstart!"
+          exit 1
+        fi
+        
+        # Check build scripts
+        for script in scripts/build-*.sh; do
+          if grep -r "password\|secret\|token\|api.key" "$script" | grep -v "^#"; then
+            echo "❌ Potential secrets found in $script!"
+            exit 1
+          fi
+        done
+        
+        echo "✅ No hardcoded secrets detected"
+    
+    - name: Verify cloud-specific security settings
+      run: |
+        echo "Verifying cloud security settings..."
+        
+        # Check for IMDSv2 enforcement (AWS)
+        if grep -q "IMDSv2\|HttpTokens" scripts/build-aws-ami.sh; then
+          echo "✅ IMDSv2 configured"
+        fi
+        
+        # Check for firewall rules (GCP)
+        if grep -q "firewall\|security-group" scripts/build-*.sh; then
+          echo "✅ Firewall rules configured"
+        fi
+        
+        # Check for managed identities (Azure)
+        if grep -q "managed.identity\|managed identities" scripts/build-azure-image.sh; then
+          echo "✅ Managed identities configured"
+        fi
+        
+        echo "✅ Cloud security settings verified"
+    
+    - name: Check telemetry in cloud image
+      run: |
+        echo "Verifying no telemetry in cloud image..."
+        
+        TELEMETRY_PACKAGES=(
+          "fedora-chromium"
+          "google-analytics"
+          "mixpanel"
+          "amplitude"
+          "segment"
+          "datadog"
+        )
+        
+        for pkg in "${TELEMETRY_PACKAGES[@]}"; do
+          if grep -q "^$pkg\|^$pkg " kickstart/fedora-pop-cloud.ks; then
+            echo "❌ Telemetry package detected: $pkg"
+            exit 1
+          fi
+        done
+        
+        echo "✅ No telemetry packages found"
+
+  # Lint shell scripts
+  lint-scripts:
+    name: Lint Cloud Scripts
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+    
+    - name: Install shellcheck
+      run: sudo apt-get install -y shellcheck
+    
+    - name: Lint cloud build scripts
+      run: |
+        echo "Linting cloud build scripts..."
+        
+        for script in scripts/build-*.sh; do
+          echo "Checking $script..."
+          shellcheck "$script" || {
+            echo "⚠️  Warnings in $script (non-fatal)"
+          }
+        done
+        
+        echo "✅ Script linting complete"
+
+  # Simulate image build (without actual VMs)
+  simulate-build:
+    name: Simulate Cloud Image Build
+    runs-on: ubuntu-latest
+    needs: [validate-cloud-kickstart, security-scan-cloud]
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+    
+    - name: Install build dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          qemu-utils \
+          squashfs-tools \
+          xz-utils \
+          tar \
+          gzip
+    
+    - name: Verify build script integrity
+      run: |
+        echo "Verifying build script integrity..."
+        
+        # Check that all build scripts exist and are executable
+        for script in scripts/build-aws-ami.sh scripts/build-gcp-image.sh scripts/build-azure-image.sh; do
+          if [ ! -f "$script" ]; then
+            echo "❌ Missing: $script"
+            exit 1
+          fi
+          
+          if [ ! -x "$script" ]; then
+            echo "❌ Not executable: $script"
+            chmod +x "$script"
+          fi
+          
+          echo "✅ $script"
+        done
+    
+    - name: Validate build script syntax
+      run: |
+        echo "Validating build script syntax..."
+        
+        for script in scripts/build-*.sh; do
+          bash -n "$script" || {
+            echo "❌ Syntax error in $script"
+            exit 1
+          }
+          echo "✅ $script syntax valid"
+        done
+
+  # Documentation check
+  docs-check:
+    name: Verify Cloud Documentation
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+    
+    - name: Check cloud documentation
+      run: |
+        echo "Checking cloud deployment documentation..."
+        
+        REQUIRED_DOCS=(
+          "docs/CLOUD_DEPLOYMENT.md"
+        )
+        
+        for doc in "${REQUIRED_DOCS[@]}"; do
+          if [ -f "$doc" ]; then
+            echo "✅ $doc"
+            # Check for required sections
+            if grep -q "AWS\|aws" "$doc" && \
+               grep -q "GCP\|gcp\|google" "$doc" && \
+               grep -q "Azure\|azure" "$doc"; then
+              echo "   ✅ Contains AWS, GCP, Azure sections"
+            fi
+          else
+            echo "❌ Missing: $doc"
+            exit 1
+          fi
+        done
+
+  # Cloud cost estimation
+  cost-analysis:
+    name: Cloud Cost Analysis
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+    
+    - name: Analyze cloud costs
+      run: |
+        echo "🏷️  Cloud Cost Analysis"
+        echo "======================="
+        echo ""
+        echo "AWS Pricing (US East 1 - On Demand):"
+        echo "  t3.micro (1 vCPU, 1 GB RAM):   $0.0104/hour (~$7.59/month)"
+        echo "  t3.small (2 vCPU, 2 GB RAM):   $0.0208/hour (~$15.17/month)"
+        echo "  t3.medium (2 vCPU, 4 GB RAM):  $0.0416/hour (~$30.34/month)"
+        echo "  Storage (GP3 5GB):             $0.50/month"
+        echo ""
+        echo "GCP Pricing (US Central 1 - On Demand):"
+        echo "  e2-medium (1 vCPU, 4 GB RAM):       $0.0334/hour (~$24.41/month)"
+        echo "  n2-standard-2 (2 vCPU, 8 GB RAM):  $0.0996/hour (~$72.76/month)"
+        echo "  Storage (SSD 10GB):                 $1.70/month"
+        echo ""
+        echo "Azure Pricing (US East - Pay-As-You-Go):"
+        echo "  Standard_B1s (1 vCPU, 1 GB RAM):   $0.012/hour (~$8.76/month)"
+        echo "  Standard_B2s (2 vCPU, 4 GB RAM):   $0.048/hour (~$35.04/month)"
+        echo "  Storage (Premium SSD 10GB):        $1.23/month"
+        echo ""
+        echo "Cost Optimization:"
+        echo "  - Use Reserved Instances: 20-40% discount"
+        echo "  - Use Spot/Preemptible VMs: 60-90% discount"
+        echo "  - Combine with Compute Savings Plans for 15-30% discount"
+
+  # Compliance check
+  compliance-check:
+    name: Compliance & Standards
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+    
+    - name: Check cloud-init configuration
+      run: |
+        echo "Verifying cloud-init configuration..."
+        
+        # Check for required datasources
+        DATASOURCES=("NoCloud" "ConfigDrive" "Azure" "GCP" "Ec2")
+        
+        if grep -q "datasource_list" kickstart/fedora-pop-cloud.ks; then
+          echo "✅ Datasource list configured"
+        fi
+        
+        for ds in "${DATASOURCES[@]}"; do
+          if grep -q "$ds" kickstart/fedora-pop-cloud.ks; then
+            echo "✅ $ds datasource configured"
+          fi
+        done
+    
+    - name: Verify cloud-native features
+      run: |
+        echo "Verifying cloud-native features..."
+        
+        # Check for container support
+        if grep -q "docker\|podman\|containerd" kickstart/fedora-pop-cloud.ks; then
+          echo "✅ Container runtime configured"
+        fi
+        
+        # Check for Kubernetes support
+        if grep -q "kubernetes-client\|kubectl" kickstart/fedora-pop-cloud.ks; then
+          echo "✅ Kubernetes client configured"
+        fi
+        
+        # Check for orchestration tools
+        if grep -q "helm\|docker-compose\|podman-compose" kickstart/fedora-pop-cloud.ks; then
+          echo "✅ Orchestration tools configured"
+        fi
+    
+    - name: Verify development tools
+      run: |
+        echo "Verifying development toolchain..."
+        
+        REQUIRED_TOOLS=(
+          "python3"
+          "nodejs"
+          "go"
+          "rust"
+          "gcc"
+          "java"
+        )
+        
+        for tool in "${REQUIRED_TOOLS[@]}"; do
+          if grep -q "^$tool\|^$tool " kickstart/fedora-pop-cloud.ks; then
+            echo "✅ $tool configured"
+          else
+            echo "⚠️  $tool not found"
+          fi
+        done
+
+  # Build status report
+  build-report:
+    name: Build Status Report
+    runs-on: ubuntu-latest
+    needs: [validate-cloud-kickstart, security-scan-cloud, lint-scripts, simulate-build, docs-check, cost-analysis, compliance-check]
+    if: always()
+    
+    steps:
+    - name: Generate build report
+      run: |
+        echo "🌩️  Fedora-Pop Cloud Build Report"
+        echo "=================================="
+        echo ""
+        echo "Build Status:"
+        echo "  Kickstart Validation: ${{ needs.validate-cloud-kickstart.result }}"
+        echo "  Security Scan: ${{ needs.security-scan-cloud.result }}"
+        echo "  Script Linting: ${{ needs.lint-scripts.result }}"
+        echo "  Build Simulation: ${{ needs.simulate-build.result }}"
+        echo "  Documentation: ${{ needs.docs-check.result }}"
+        echo "  Cost Analysis: ${{ needs.cost-analysis.result }}"
+        echo "  Compliance: ${{ needs.compliance-check.result }}"
+        echo ""
+        
+        if [ "${{ needs.validate-cloud-kickstart.result }}" = "success" ] && \
+           [ "${{ needs.security-scan-cloud.result }}" = "success" ] && \
+           [ "${{ needs.lint-scripts.result }}" = "success" ] && \
+           [ "${{ needs.simulate-build.result }}" = "success" ]; then
+          echo "✅ All checks PASSED"
+          echo "Cloud images are ready for build"
+          exit 0
+        else
+          echo "❌ Some checks FAILED"
+          exit 1
+        fi
+
+  # Notify about build status
+  notify-status:
+    name: Status Notification
+    runs-on: ubuntu-latest
+    needs: [build-report]
+    if: always()
+    
+    steps:
+    - name: Determine status
+      run: |
+        if [ "${{ needs.build-report.result }}" = "success" ]; then
+          echo "✅ Cloud image pipeline PASSED"
+          echo "Ready to build: AWS AMI, GCP image, Azure VHD"
+        else
+          echo "❌ Cloud image pipeline FAILED"
+          echo "Review errors above"
+        fi

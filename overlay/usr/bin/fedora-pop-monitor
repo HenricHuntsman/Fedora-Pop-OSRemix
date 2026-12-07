@@ -1,0 +1,442 @@
+#!/usr/bin/env python3
+"""
+Fedora Pop!_OSRemix System Monitor - Real-time Performance Dashboard
+Lightweight, curses-based monitoring tool with color-coded alerts
+"""
+
+import curses
+import psutil
+import threading
+import time
+import json
+import os
+import sys
+from datetime import datetime
+from pathlib import Path
+from collections import deque
+from typing import Dict, List, Tuple, Any
+
+class SystemMonitor:
+    def __init__(self, max_history: int = 60):
+        self.max_history = max_history
+        self.cpu_history = deque(maxlen=max_history)
+        self.ram_history = deque(maxlen=max_history)
+        self.disk_read_history = deque(maxlen=max_history)
+        self.disk_write_history = deque(maxlen=max_history)
+        self.net_recv_history = deque(maxlen=max_history)
+        self.net_sent_history = deque(maxlen=max_history)
+        self.last_net_time = time.time()
+        self.last_net_io = psutil.net_io_counters()
+        self.last_disk_io = psutil.disk_io_counters()
+        
+    def get_cpu_info(self) -> Dict[str, Any]:
+        """Get CPU information including per-core usage"""
+        cpu_percent = psutil.cpu_percent(interval=0.1, percpu=True)
+        cpu_avg = psutil.cpu_percent(interval=0)
+        self.cpu_history.append(cpu_avg)
+        
+        try:
+            freq = psutil.cpu_freq()
+            freq_info = {
+                'current': freq.current if freq else 0,
+                'min': freq.min if freq else 0,
+                'max': freq.max if freq else 0
+            }
+        except:
+            freq_info = {'current': 0, 'min': 0, 'max': 0}
+        
+        return {
+            'per_core': cpu_percent,
+            'average': cpu_avg,
+            'count': psutil.cpu_count(),
+            'frequency': freq_info
+        }
+    
+    def get_memory_info(self) -> Dict[str, Any]:
+        """Get memory usage information"""
+        mem = psutil.virtual_memory()
+        swap = psutil.swap_memory()
+        self.ram_history.append(mem.percent)
+        
+        return {
+            'total': mem.total,
+            'used': mem.used,
+            'available': mem.available,
+            'percent': mem.percent,
+            'swap_total': swap.total,
+            'swap_used': swap.used,
+            'swap_percent': swap.percent
+        }
+    
+    def get_disk_info(self) -> Dict[str, Any]:
+        """Get disk usage and I/O information"""
+        disk_usage = {}
+        for partition in psutil.disk_partitions():
+            try:
+                usage = psutil.disk_usage(partition.mountpoint)
+                disk_usage[partition.mountpoint] = {
+                    'total': usage.total,
+                    'used': usage.used,
+                    'free': usage.free,
+                    'percent': usage.percent
+                }
+            except (PermissionError, OSError):
+                pass
+        
+        # Disk I/O
+        try:
+            disk_io = psutil.disk_io_counters()
+            current_time = time.time()
+            time_delta = current_time - getattr(self, '_last_disk_time', current_time)
+            self._last_disk_time = current_time
+            
+            if time_delta > 0:
+                read_rate = (disk_io.read_bytes - self.last_disk_io.read_bytes) / time_delta / 1024 / 1024
+                write_rate = (disk_io.write_bytes - self.last_disk_io.write_bytes) / time_delta / 1024 / 1024
+                self.disk_read_history.append(read_rate)
+                self.disk_write_history.append(write_rate)
+            
+            self.last_disk_io = disk_io
+            disk_io_info = {
+                'read_rate_mbs': read_rate if time_delta > 0 else 0,
+                'write_rate_mbs': write_rate if time_delta > 0 else 0,
+                'read_count': disk_io.read_count,
+                'write_count': disk_io.write_count
+            }
+        except:
+            disk_io_info = {'read_rate_mbs': 0, 'write_rate_mbs': 0, 'read_count': 0, 'write_count': 0}
+        
+        return {
+            'partitions': disk_usage,
+            'io': disk_io_info
+        }
+    
+    def get_network_info(self) -> Dict[str, Any]:
+        """Get network information"""
+        net_io = psutil.net_io_counters()
+        current_time = time.time()
+        time_delta = current_time - self.last_net_time
+        self.last_net_time = current_time
+        
+        if time_delta > 0:
+            recv_rate = (net_io.bytes_recv - self.last_net_io.bytes_recv) / time_delta / 1024 / 1024
+            sent_rate = (net_io.bytes_sent - self.last_net_io.bytes_sent) / time_delta / 1024 / 1024
+            self.net_recv_history.append(recv_rate)
+            self.net_sent_history.append(sent_rate)
+        
+        self.last_net_io = net_io
+        
+        # Per-interface stats
+        interfaces = {}
+        for name, stats in psutil.net_if_stats().items():
+            interfaces[name] = {
+                'isup': stats.isup,
+                'speed': stats.speed,
+                'mtu': stats.mtu
+            }
+        
+        return {
+            'recv_rate_mbs': recv_rate if time_delta > 0 else 0,
+            'sent_rate_mbs': sent_rate if time_delta > 0 else 0,
+            'total_recv': net_io.bytes_recv,
+            'total_sent': net_io.bytes_sent,
+            'interfaces': interfaces
+        }
+    
+    def get_thermal_info(self) -> Dict[str, Any]:
+        """Get thermal information"""
+        try:
+            temps = psutil.sensors_temperatures()
+            thermal_info = {}
+            for name, entries in temps.items():
+                thermal_info[name] = [
+                    {'current': e.current, 'high': e.high, 'critical': e.critical}
+                    for e in entries
+                ]
+            return thermal_info
+        except:
+            return {}
+    
+    def get_top_processes(self, limit: int = 5) -> Dict[str, List[Dict]]:
+        """Get top processes by CPU and memory"""
+        processes_cpu = []
+        processes_mem = []
+        
+        for proc in psutil.process_iter(['pid', 'name', 'cpu_percent', 'memory_percent']):
+            try:
+                processes_cpu.append(proc.info)
+                processes_mem.append(proc.info)
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+        
+        processes_cpu.sort(key=lambda x: x.get('cpu_percent', 0), reverse=True)
+        processes_mem.sort(key=lambda x: x.get('memory_percent', 0), reverse=True)
+        
+        return {
+            'by_cpu': processes_cpu[:limit],
+            'by_memory': processes_mem[:limit]
+        }
+    
+    def get_all_stats(self) -> Dict[str, Any]:
+        """Get all system statistics"""
+        return {
+            'timestamp': datetime.now().isoformat(),
+            'cpu': self.get_cpu_info(),
+            'memory': self.get_memory_info(),
+            'disk': self.get_disk_info(),
+            'network': self.get_network_info(),
+            'thermal': self.get_thermal_info(),
+            'processes': self.get_top_processes()
+        }
+    
+    def save_report(self, filepath: str):
+        """Save monitoring report to JSON"""
+        stats = self.get_all_stats()
+        with open(filepath, 'w') as f:
+            json.dump(stats, f, indent=2, default=str)
+
+
+class MonitorDisplay:
+    def __init__(self, monitor: SystemMonitor):
+        self.monitor = monitor
+        self.running = True
+        self.selected_process_type = 'cpu'  # 'cpu' or 'memory'
+    
+    def get_color_pair(self, percent: float) -> int:
+        """Get color pair based on percentage threshold"""
+        if percent >= 80:
+            return 3  # Red
+        elif percent >= 60:
+            return 2  # Yellow
+        else:
+            return 1  # Green
+    
+    def format_bytes(self, bytes_val: float) -> str:
+        """Format bytes to human-readable"""
+        for unit in ['B', 'KB', 'MB', 'GB', 'TB']:
+            if bytes_val < 1024:
+                return f"{bytes_val:.1f}{unit}"
+            bytes_val /= 1024
+        return f"{bytes_val:.1f}PB"
+    
+    def draw_cpu_section(self, stdscr, start_row: int, cpu_info: Dict) -> int:
+        """Draw CPU information section"""
+        try:
+            stdscr.addstr(start_row, 0, "CPU USAGE", curses.A_BOLD)
+            row = start_row + 1
+            
+            avg = cpu_info['average']
+            color = self.get_color_pair(avg)
+            stdscr.addstr(row, 0, f"Average: {avg:6.1f}% ", curses.color_pair(color))
+            
+            if cpu_info['frequency']['current']:
+                stdscr.addstr(row, 25, f"Freq: {cpu_info['frequency']['current']:.0f} MHz")
+            row += 1
+            
+            # Per-core display
+            cores = cpu_info['per_core']
+            for i in range(0, len(cores), 4):
+                line = ""
+                for j in range(min(4, len(cores) - i)):
+                    idx = i + j
+                    core_percent = cores[idx]
+                    color = self.get_color_pair(core_percent)
+                    line += f"  Core {idx:<2}: {core_percent:5.1f}%"
+                stdscr.addstr(row, 0, line)
+                row += 1
+            
+            return row
+        except curses.error:
+            return start_row + 1
+    
+    def draw_memory_section(self, stdscr, start_row: int, mem_info: Dict) -> int:
+        """Draw memory information section"""
+        try:
+            stdscr.addstr(start_row, 0, "MEMORY", curses.A_BOLD)
+            row = start_row + 1
+            
+            percent = mem_info['percent']
+            color = self.get_color_pair(percent)
+            used_str = self.format_bytes(mem_info['used'])
+            total_str = self.format_bytes(mem_info['total'])
+            
+            stdscr.addstr(row, 0, f"RAM:  {percent:5.1f}%  ", curses.color_pair(color))
+            stdscr.addstr(row, 20, f"{used_str:>10} / {total_str}")
+            row += 1
+            
+            swap_percent = mem_info['swap_percent']
+            swap_color = self.get_color_pair(swap_percent)
+            swap_used = self.format_bytes(mem_info['swap_used'])
+            swap_total = self.format_bytes(mem_info['swap_total'])
+            
+            stdscr.addstr(row, 0, f"Swap: {swap_percent:5.1f}%  ", curses.color_pair(swap_color))
+            stdscr.addstr(row, 20, f"{swap_used:>10} / {swap_total}")
+            row += 1
+            
+            return row
+        except curses.error:
+            return start_row + 1
+    
+    def draw_disk_section(self, stdscr, start_row: int, disk_info: Dict) -> int:
+        """Draw disk information section"""
+        try:
+            stdscr.addstr(start_row, 0, "DISK", curses.A_BOLD)
+            row = start_row + 1
+            
+            io = disk_info['io']
+            stdscr.addstr(row, 0, f"I/O Read:  {io['read_rate_mbs']:7.2f} MB/s  Write: {io['write_rate_mbs']:7.2f} MB/s")
+            row += 1
+            
+            # Partitions
+            for mount, usage in list(disk_info['partitions'].items())[:3]:
+                color = self.get_color_pair(usage['percent'])
+                free_str = self.format_bytes(usage['free'])
+                total_str = self.format_bytes(usage['total'])
+                stdscr.addstr(row, 0, f"{mount:15} {usage['percent']:5.1f}%  ", curses.color_pair(color))
+                stdscr.addstr(row, 25, f"{free_str:>10} free / {total_str}")
+                row += 1
+            
+            return row
+        except curses.error:
+            return start_row + 1
+    
+    def draw_network_section(self, stdscr, start_row: int, net_info: Dict) -> int:
+        """Draw network information section"""
+        try:
+            stdscr.addstr(start_row, 0, "NETWORK", curses.A_BOLD)
+            row = start_row + 1
+            
+            stdscr.addstr(row, 0, f"↓ Recv: {net_info['recv_rate_mbs']:7.2f} MB/s  ↑ Sent: {net_info['sent_rate_mbs']:7.2f} MB/s")
+            row += 1
+            
+            for name, stats in list(net_info['interfaces'].items())[:3]:
+                status = "UP" if stats['isup'] else "DOWN"
+                stdscr.addstr(row, 0, f"{name:10} {status:5} Speed: {stats['speed']:5} Mbps")
+                row += 1
+            
+            return row
+        except curses.error:
+            return start_row + 1
+    
+    def draw_processes_section(self, stdscr, start_row: int, processes: Dict) -> int:
+        """Draw top processes section"""
+        try:
+            if self.selected_process_type == 'cpu':
+                stdscr.addstr(start_row, 0, "TOP PROCESSES (by CPU) - Press 'm' for memory", curses.A_BOLD)
+                proc_list = processes['by_cpu']
+            else:
+                stdscr.addstr(start_row, 0, "TOP PROCESSES (by Memory) - Press 'c' for CPU", curses.A_BOLD)
+                proc_list = processes['by_memory']
+            
+            row = start_row + 1
+            for proc in proc_list[:5]:
+                cpu = proc.get('cpu_percent', 0) or 0
+                mem = proc.get('memory_percent', 0) or 0
+                name = proc.get('name', 'unknown')[:30]
+                pid = proc.get('pid', 0)
+                stdscr.addstr(row, 0, f"{pid:6d} {name:30} CPU:{cpu:6.1f}% MEM:{mem:6.1f}%")
+                row += 1
+            
+            return row
+        except curses.error:
+            return start_row + 1
+    
+    def draw_help_footer(self, stdscr, start_row: int) -> int:
+        """Draw help footer"""
+        try:
+            stdscr.addstr(start_row, 0, "Commands: [q]uit  [s]ave report  [c]pu procs  [m]emory procs  [t]emperature")
+            return start_row + 1
+        except curses.error:
+            return start_row + 1
+    
+    def run(self, stdscr):
+        """Main display loop"""
+        # Initialize colors
+        curses.curs_set(0)
+        curses.init_pair(1, curses.COLOR_GREEN, curses.COLOR_BLACK)
+        curses.init_pair(2, curses.COLOR_YELLOW, curses.COLOR_BLACK)
+        curses.init_pair(3, curses.COLOR_RED, curses.COLOR_BLACK)
+        
+        stdscr.nodelay(1)
+        
+        while self.running:
+            try:
+                stdscr.clear()
+                height, width = stdscr.getmaxyx()
+                
+                stats = self.monitor.get_all_stats()
+                
+                row = 0
+                stdscr.addstr(row, 0, f"Fedora Pop!_OSRemix System Monitor - {stats['timestamp']}", curses.A_BOLD | curses.A_UNDERLINE)
+                row += 2
+                
+                row = self.draw_cpu_section(stdscr, row, stats['cpu'])
+                row += 1
+                row = self.draw_memory_section(stdscr, row, stats['memory'])
+                row += 1
+                row = self.draw_disk_section(stdscr, row, stats['disk'])
+                row += 1
+                row = self.draw_network_section(stdscr, row, stats['network'])
+                row += 1
+                row = self.draw_processes_section(stdscr, row, stats['processes'])
+                row += 1
+                self.draw_help_footer(stdscr, row)
+                
+                stdscr.refresh()
+                
+                # Handle user input
+                try:
+                    key = stdscr.getch()
+                    if key == ord('q'):
+                        self.running = False
+                    elif key == ord('s'):
+                        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                        filepath = f"{os.path.expanduser('~')}/.fedora-pop/monitor_report_{timestamp}.json"
+                        os.makedirs(os.path.dirname(filepath), exist_ok=True)
+                        self.monitor.save_report(filepath)
+                        # Show message (optional)
+                    elif key == ord('c'):
+                        self.selected_process_type = 'cpu'
+                    elif key == ord('m'):
+                        self.selected_process_type = 'memory'
+                except:
+                    pass
+                
+                time.sleep(1)
+            
+            except KeyboardInterrupt:
+                self.running = False
+            except curses.error:
+                pass
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == '--report':
+        # Generate report mode
+        monitor = SystemMonitor()
+        
+        # Collect stats for 10 seconds
+        for _ in range(10):
+            monitor.get_all_stats()
+            time.sleep(1)
+        
+        filepath = sys.argv[2] if len(sys.argv) > 2 else f"{os.path.expanduser('~')}/.fedora-pop/monitor_report.json"
+        os.makedirs(os.path.dirname(filepath), exist_ok=True)
+        monitor.save_report(filepath)
+        print(f"Report saved to: {filepath}")
+    else:
+        # Interactive mode
+        monitor = SystemMonitor()
+        display = MonitorDisplay(monitor)
+        
+        try:
+            curses.wrapper(display.run)
+        except KeyboardInterrupt:
+            print("Monitor stopped")
+        except Exception as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

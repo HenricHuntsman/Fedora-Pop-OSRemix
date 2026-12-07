@@ -5,6 +5,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VARIANT="${1:-gnome}"
 
 if ! command -v podman >/dev/null 2>&1; then
     echo "podman not found. Installing..."
@@ -14,7 +15,7 @@ fi
 
 # Prefer rootful podman (loop devices required by livecd-creator).
 if [ "$(id -u)" -ne 0 ]; then
-    exec sudo -E "$HERE/scripts/build-in-fedora.sh"
+    exec sudo -E "$HERE/scripts/build-in-fedora.sh" "$VARIANT"
 else
-    exec "$HERE/scripts/build-in-fedora.sh"
+    exec "$HERE/scripts/build-in-fedora.sh" "$VARIANT"
 fi

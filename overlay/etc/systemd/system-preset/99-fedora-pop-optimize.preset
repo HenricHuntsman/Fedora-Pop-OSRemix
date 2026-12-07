@@ -1,0 +1,45 @@
+# Fedora-Pop Service Optimization Presets
+# Disables unnecessary services by default for faster boot
+# Apply with: systemctl preset-all
+
+# Disable Bluetooth (unnecessary on live boot)
+disable bluetooth.service
+disable bluetooth.target
+
+# Disable printing (not needed in live environment)
+disable cups.service
+disable cups.socket
+disable cups-browsed.service
+
+# Disable mDNS (not needed unless using .local names)
+disable avahi-daemon.service
+disable avahi-daemon.socket
+
+# Disable iSCSI (specialized storage, not needed in live)
+disable iscsid.service
+disable iscsiuio.socket
+
+# Disable multipath (SCSI storage, not needed in live)
+disable multipathd.service
+disable multipathd.socket
+
+# Disable Fibre Channel (specialized storage)
+disable fcoe.service
+
+# Disable ModemManager (mobile broadband, rarely used)
+disable ModemManager.service
+
+# Disable live image services (not needed after installation)
+disable livesys.service
+disable livesys-late.service
+
+# Keep essential services enabled
+enable systemd-networkd.service
+enable NetworkManager.service
+enable gdm.service
+enable systemd-logind.service
+enable sshd.service
+
+# Enable socket activation for faster startup
+enable avahi-daemon.socket
+enable cups.socket

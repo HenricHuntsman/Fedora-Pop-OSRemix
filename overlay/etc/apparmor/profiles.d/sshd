@@ -1,0 +1,104 @@
+#include <tunables/global>
+
+/usr/sbin/sshd flags=(attach_disconnected) {
+  #include <abstractions/base>
+  #include <abstractions/nameservice>
+  #include <abstractions/openssl>
+
+  capability audit_write,
+  capability chown,
+  capability setgid,
+  capability setuid,
+  capability sys_chroot,
+  capability net_bind_service,
+  capability dac_override,
+  capability setpcap,
+  capability sys_resource,
+  capability sys_ptrace,
+
+  network inet stream,
+  network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
+  network unix stream,
+  network unix dgram,
+
+  /etc/ssh/sshd_config r,
+  /etc/ssh/sshd_config.d/ r,
+  /etc/ssh/sshd_config.d/* r,
+  /etc/ssh/ssh_host_*.key r,
+  /etc/ssh/ssh_host_*.pub r,
+  /etc/ssh/ssh_config r,
+  /etc/ssh/ssh_config.d/ r,
+  /etc/ssh/ssh_config.d/* r,
+  /etc/security/limits.conf r,
+  /etc/security/limits.d/ r,
+  /etc/security/limits.d/* r,
+  /etc/pam.d/sshd r,
+  /etc/pam.d/common-* r,
+  /etc/pam.d/system-* r,
+
+  /proc/sys/kernel/osrelease r,
+  /proc/sys/crypto/fips_enabled r,
+  /proc/[0-9]*/stat r,
+  /proc/[0-9]*/status r,
+  /proc/[0-9]*/cmdline r,
+  /proc/[0-9]*/fd/ r,
+  /proc/[0-9]*/fd/* r,
+  /proc/[0-9]*/aux/ r,
+  /proc/[0-9]*/task/ r,
+  /proc/[0-9]*/task/[0-9]*/ r,
+
+  /var/run/sshd/ r,
+  /var/run/sshd/** r,
+  /var/log/auth.log w,
+  /var/log/secure w,
+  /run/sshd/ r,
+  /run/sshd/** r,
+  /run/sshd.pid w,
+
+  /dev/null rw,
+  /dev/zero r,
+  /dev/urandom r,
+  /dev/ptmx rw,
+  /dev/pts/[0-9]* rw,
+
+  @{HOME}/.ssh/ r,
+  @{HOME}/.ssh/** r,
+  @{HOME}/.bashrc r,
+  @{HOME}/.bash_profile r,
+  @{HOME}/.bash_logout r,
+  @{HOME}/.profile r,
+  @{HOME}/.bash_history w,
+
+  /bin/bash r,
+  /bin/bash ix,
+  /bin/sh r,
+  /bin/sh ix,
+  /bin/login r,
+  /bin/login ix,
+
+  /usr/sbin/pam_unix_auth.so r,
+  /usr/sbin/pam_permit.so r,
+  /usr/lib/security/pam_unix.so r,
+  /usr/lib64/security/pam_unix.so r,
+
+  /usr/lib/openssh/* r,
+  /usr/lib64/openssh/* r,
+
+  /etc/motd r,
+  /etc/issue.net r,
+
+  deny /etc/shadow r,
+  deny /root/** rwx,
+  deny /proc/mem rwx,
+  deny /proc/sysrq-trigger rwx,
+
+  owner /tmp/** rw,
+  owner /var/tmp/** rw,
+
+  signal peer=unconfined,
+  signal peer=/usr/sbin/sshd,
+
+  ptrace (read) peer=/usr/sbin/sshd,
+}

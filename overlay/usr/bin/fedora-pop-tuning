@@ -1,0 +1,336 @@
+#!/bin/bash
+#
+# Fedora-Pop Tuning Profile Manager
+# Apply and manage performance tuning profiles
+#
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOOLKIT_VERSION="2.0.0"
+TUNING_DIR="${TUNING_DIR:-/etc/tuned/profiles}"
+
+# Color codes
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+# Logging
+log_info() { echo -e "${BLUE}[*]${NC} $*"; }
+log_success() { echo -e "${GREEN}[✓]${NC} $*"; }
+log_error() { echo -e "${RED}[✗]${NC} $*" >&2; }
+log_warn() { echo -e "${YELLOW}[!]${NC} $*"; }
+
+show_help() {
+    cat << 'EOF'
+Fedora-Pop Performance Tuning Profile Manager
+
+USAGE:
+    fedora-pop tuning [COMMAND] [OPTIONS]
+
+COMMANDS:
+    list                List available profiles
+    apply               Apply a tuning profile
+    current             Show current profile
+    describe            Show profile details
+    create              Create custom profile
+    remove              Delete custom profile
+    verify              Verify profile is applied
+    benchmark           Benchmark profile impact
+    help                Show this help
+
+AVAILABLE PROFILES:
+    - gaming            Low latency, high performance
+    - development       Balanced, fast compilation
+    - ai-ml             GPU optimization, memory tuning
+    - server            Throughput, efficiency
+    - power-saving      Battery life, thermal
+    - headless          Minimal services
+    - balanced          Default balanced profile
+
+OPTIONS:
+    --profile NAME      Profile name
+    --persistent        Make changes persistent
+    --verbose           Verbose output
+
+EXAMPLES:
+    # List profiles
+    fedora-pop tuning list
+
+    # Apply gaming profile
+    fedora-pop tuning apply --profile gaming
+
+    # Show current profile
+    fedora-pop tuning current
+
+    # Create custom profile
+    fedora-pop tuning create --profile myprofile
+
+EOF
+}
+
+# Check if tuned is installed
+check_tuned() {
+    if ! command -v tuned-adm &> /dev/null; then
+        log_error "tuned package not installed"
+        log_info "Install with: sudo dnf install tuned"
+        return 1
+    fi
+}
+
+# List available profiles
+cmd_list() {
+    check_tuned || return 1
+    
+    log_info "Available tuning profiles:"
+    echo
+    
+    tuned-adm list 2>/dev/null || {
+        log_error "Failed to list profiles"
+        return 1
+    }
+}
+
+# Apply a profile
+cmd_apply() {
+    check_tuned || return 1
+    
+    local profile="${1:-}"
+    
+    if [[ -z "$profile" ]]; then
+        log_error "Profile name required"
+        return 1
+    fi
+    
+    log_info "Applying profile: $profile"
+    
+    if tuned-adm profile "$profile" 2>/dev/null; then
+        log_success "Profile applied: $profile"
+        
+        # Start/enable tuned service
+        systemctl enable tuned 2>/dev/null || true
+        systemctl start tuned 2>/dev/null || true
+    else
+        log_error "Failed to apply profile"
+        return 1
+    fi
+}
+
+# Show current profile
+cmd_current() {
+    check_tuned || return 1
+    
+    log_info "Current tuning profile:"
+    echo
+    
+    tuned-adm active 2>/dev/null || {
+        log_error "Failed to get current profile"
+        return 1
+    }
+}
+
+# Describe a profile
+cmd_describe() {
+    local profile="${1:-}"
+    
+    if [[ -z "$profile" ]]; then
+        log_error "Profile name required"
+        return 1
+    fi
+    
+    log_info "Profile description: $profile"
+    echo
+    
+    if [[ -d "$TUNING_DIR/$profile" ]]; then
+        if [[ -f "$TUNING_DIR/$profile/tuned.conf" ]]; then
+            cat "$TUNING_DIR/$profile/tuned.conf" | sed 's/^/  /'
+        else
+            log_warn "Profile description not found"
+        fi
+    else
+        log_error "Profile not found: $profile"
+        return 1
+    fi
+}
+
+# Create custom profile
+cmd_create() {
+    local profile="${1:-}"
+    
+    if [[ -z "$profile" ]]; then
+        log_error "Profile name required"
+        return 1
+    fi
+    
+    local profile_dir="$TUNING_DIR/$profile"
+    
+    if [[ -d "$profile_dir" ]]; then
+        log_error "Profile already exists: $profile"
+        return 1
+    fi
+    
+    log_info "Creating custom profile: $profile"
+    
+    mkdir -p "$profile_dir"
+    
+    # Create tuned.conf
+    cat > "$profile_dir/tuned.conf" << 'CONFEOF'
+# Custom Fedora-Pop Tuning Profile
+# Generated for performance optimization
+
+[main]
+summary = Custom Fedora-Pop Tuning Profile
+
+# CPU Settings
+[cpu]
+governor = performance
+min_perf_pct = 100
+max_perf_pct = 100
+
+# I/O Settings
+[disk]
+readahead = 4096
+
+# Memory Settings
+[sysctl]
+vm.swappiness = 10
+vm.dirty_ratio = 15
+vm.dirty_background_ratio = 5
+CONFEOF
+    
+    log_success "Custom profile created: $profile"
+    log_info "Edit configuration: $profile_dir/tuned.conf"
+}
+
+# Remove custom profile
+cmd_remove() {
+    local profile="${1:-}"
+    
+    if [[ -z "$profile" ]]; then
+        log_error "Profile name required"
+        return 1
+    fi
+    
+    local profile_dir="$TUNING_DIR/$profile"
+    
+    if [[ ! -d "$profile_dir" ]]; then
+        log_error "Profile not found: $profile"
+        return 1
+    fi
+    
+    log_warn "Removing profile: $profile"
+    read -p "Confirm removal [y/N]: " confirm
+    
+    if [[ "$confirm" == "y" || "$confirm" == "Y" ]]; then
+        rm -rf "$profile_dir"
+        log_success "Profile removed"
+    else
+        log_warn "Removal cancelled"
+    fi
+}
+
+# Verify profile is applied
+cmd_verify() {
+    check_tuned || return 1
+    
+    local profile="${1:-}"
+    
+    if [[ -z "$profile" ]]; then
+        # Check current profile
+        profile=$(tuned-adm active 2>/dev/null | grep "Current" | awk '{print $NF}')
+    fi
+    
+    log_info "Verifying profile: $profile"
+    echo
+    
+    # Get current settings
+    echo -e "${CYAN}CPU Governor:${NC}"
+    for cpu in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+        if [[ -f "$cpu" ]]; then
+            echo "  $(cat "$cpu")"
+        fi
+    done | sort -u
+    
+    echo
+    echo -e "${CYAN}CPU Scaling Min Freq:${NC}"
+    for cpu in /sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_min_freq; do
+        if [[ -f "$cpu" ]]; then
+            echo "  $(cat "$cpu") Hz"
+            break
+        fi
+    done
+    
+    echo
+    echo -e "${CYAN}Memory Swappiness:${NC}"
+    echo "  $(cat /proc/sys/vm/swappiness)"
+    
+    echo
+    echo -e "${CYAN}I/O Scheduler:${NC}"
+    for block in /sys/block/*/queue/scheduler; do
+        if [[ -f "$block" ]]; then
+            echo "  $(cat "$block")" | head -1
+            break
+        fi
+    done
+}
+
+# Benchmark profile impact
+cmd_benchmark() {
+    local profile="${1:-}"
+    
+    if [[ -z "$profile" ]]; then
+        log_error "Profile name required"
+        return 1
+    fi
+    
+    log_info "Benchmarking profile: $profile"
+    
+    # Get current profile
+    local current_profile=$(tuned-adm active 2>/dev/null | grep "Current" | awk '{print $NF}')
+    
+    # Apply profile
+    tuned-adm profile "$profile" 2>/dev/null
+    
+    echo
+    log_info "Profile: $profile"
+    
+    # Run CPU benchmark
+    if command -v sysbench &> /dev/null; then
+        echo -e "${CYAN}CPU Benchmark:${NC}"
+        time sysbench cpu --cpu-max-prime=5000 run 2>/dev/null | grep "total_time"
+    fi
+    
+    # Run memory benchmark
+    if command -v sysbench &> /dev/null; then
+        echo -e "${CYAN}Memory Benchmark:${NC}"
+        time sysbench memory run 2>/dev/null | grep "total_time"
+    fi
+    
+    # Restore previous profile
+    log_info "Restoring profile: $current_profile"
+    tuned-adm profile "$current_profile" 2>/dev/null
+}
+
+# Main router
+main() {
+    local cmd="${1:-list}"
+    shift || true
+    
+    case "$cmd" in
+        list) cmd_list "$@" ;;
+        apply) cmd_apply "$@" ;;
+        current) cmd_current "$@" ;;
+        describe) cmd_describe "$@" ;;
+        create) cmd_create "$@" ;;
+        remove) cmd_remove "$@" ;;
+        verify) cmd_verify "$@" ;;
+        benchmark) cmd_benchmark "$@" ;;
+        -h|--help|help) show_help ;;
+        *) log_error "Unknown command: $cmd"; return 1 ;;
+    esac
+}
+
+main "$@"

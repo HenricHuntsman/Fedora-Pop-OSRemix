@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone>
+  <short>Public</short>
+  <description>Fedora Pop!_OS Remix - Hardened Public Zone
+For use in public areas. You do not trust the other computers on networks to not harm your computer. Only selected incoming connections are accepted.</description>
+  
+  <!-- Default policy: drop inbound, allow outbound -->
+  <target>DROP</target>
+  
+  <!-- SSH - Restricted Access -->
+  <rule priority="0">
+    <family>ipv4</family>
+    <port protocol="tcp" port="22"/>
+    <action type="accept"/>
+  </rule>
+  
+  <rule priority="0">
+    <family>ipv6</family>
+    <port protocol="tcp" port="22"/>
+    <action type="accept"/>
+  </rule>
+  
+  <!-- DHCP - Required for network connectivity -->
+  <rule priority="10">
+    <family>ipv4</family>
+    <port protocol="udp" port="68"/>
+    <action type="accept"/>
+  </rule>
+  
+  <!-- DHCPv6 -->
+  <rule priority="10">
+    <family>ipv6</family>
+    <port protocol="udp" port="546"/>
+    <action type="accept"/>
+  </rule>
+  
+  <!-- ICMPv4 - Echo Request (Ping) - Limited Rate -->
+  <rule priority="20">
+    <family>ipv4</family>
+    <protocol value="icmp"/>
+    <icmp-block-inversion/>
+    <limit value="10/m"/>
+    <action type="accept"/>
+  </rule>
+  
+  <!-- ICMPv6 - Echo Request (Ping) - Limited Rate -->
+  <rule priority="20">
+    <family>ipv6</family>
+    <protocol value="ipv6-icmp"/>
+    <icmp-block-inversion/>
+    <limit value="10/m"/>
+    <action type="accept"/>
+  </rule>
+  
+  <!-- Established/Related connections -->
+  <rule priority="30">
+    <family>ipv4</family>
+    <rule action="ACCEPT">
+      <match state="ESTABLISHED,RELATED"/>
+    </rule>
+  </rule>
+  
+  <rule priority="30">
+    <family>ipv6</family>
+    <rule action="ACCEPT">
+      <match state="ESTABLISHED,RELATED"/>
+    </rule>
+  </rule>
+  
+  <!-- Loopback - Always allow -->
+  <rule priority="40">
+    <source address="127.0.0.1"/>
+    <action type="accept"/>
+  </rule>
+  
+  <rule priority="40">
+    <source address="::1"/>
+    <action type="accept"/>
+  </rule>
+  
+  <!-- Link-Local IPv6 -->
+  <rule priority="50">
+    <family>ipv6</family>
+    <source address="fe80::/10"/>
+    <action type="accept"/>
+  </rule>
+  
+  <!-- Reject everything else with notification -->
+  <rule priority="100">
+    <family>ipv4</family>
+    <action type="reject" type="icmp-host-unreachable"/>
+  </rule>
+  
+  <rule priority="100">
+    <family>ipv6</family>
+    <action type="reject" type="icmp6-adm-prohibited"/>
+  </rule>
+  
+  <!-- Masquerading: disabled by default for security -->
+  <masquerade ipv4="no" ipv6="no"/>
+  
+  <!-- Port forwarding: none by default -->
+  
+  <!-- Rich rules for advanced filtering -->
+  
+  <!-- Drop DHCP floods -->
+  <rule priority="5">
+    <family>ipv4</family>
+    <protocol value="udp"/>
+    <destination-port protocol="udp" port="67"/>
+    <limit value="5/m"/>
+    <action type="accept"/>
+  </rule>
+  
+  <!-- Drop DNS floods (if running DNS) -->
+  <rule priority="5">
+    <family>ipv4</family>
+    <protocol value="udp"/>
+    <destination-port protocol="udp" port="53"/>
+    <limit value="100/m"/>
+    <action type="accept"/>
+  </rule>
+  
+  <!-- Drop port scans - SYN with FIN/RST flags -->
+  <rule priority="2">
+    <family>ipv4</family>
+    <protocol value="tcp"/>
+    <tcp-flags flags="SYN,FIN" state="INVALID"/>
+    <action type="drop"/>
+  </rule>
+  
+  <!-- Drop NULL scans -->
+  <rule priority="2">
+    <family>ipv4</family>
+    <protocol value="tcp"/>
+    <tcp-flags flags="" state="INVALID"/>
+    <action type="drop"/>
+  </rule>
+  
+  <!-- Drop Xmas scans -->
+  <rule priority="2">
+    <family>ipv4</family>
+    <protocol value="tcp"/>
+    <tcp-flags flags="FIN,PSH,URG" state="INVALID"/>
+    <action type="drop"/>
+  </rule>
+  
+</zone>

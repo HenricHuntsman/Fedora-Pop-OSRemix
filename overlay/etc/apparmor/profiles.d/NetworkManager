@@ -1,0 +1,99 @@
+#include <tunables/global>
+
+/usr/sbin/NetworkManager flags=(attach_disconnected) {
+  #include <abstractions/base>
+  #include <abstractions/nameservice>
+  #include <abstractions/openssl>
+  #include <abstractions/dbus-system>
+
+  capability audit_write,
+  capability chown,
+  capability setgid,
+  capability setuid,
+  capability dac_override,
+  capability dac_read_search,
+  capability net_admin,
+  capability net_bind_service,
+  capability net_raw,
+  capability setpcap,
+  capability sys_admin,
+  capability sys_chroot,
+  capability sys_module,
+  capability sys_resource,
+  capability sys_ptrace,
+  capability wake_alarm,
+
+  network inet stream,
+  network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
+  network inet raw,
+  network inet6 raw,
+  network netlink raw,
+  network packet raw,
+
+  /etc/NetworkManager/ r,
+  /etc/NetworkManager/** r,
+  /etc/network/ r,
+  /etc/network/** r,
+  /etc/hostname r,
+  /etc/hostname w,
+  /etc/hosts r,
+  /etc/hosts w,
+  /etc/resolv.conf r,
+  /etc/resolv.conf w,
+  /etc/ssl/certs/ r,
+  /etc/ssl/certs/** r,
+  /etc/pam.d/ r,
+  /etc/pam.d/** r,
+
+  /proc/sys/net/** r,
+  /proc/sys/net/** w,
+  /proc/net/ r,
+  /proc/net/** r,
+  /proc/[0-9]*/net/ r,
+  /proc/[0-9]*/net/** r,
+  /proc/[0-9]*/stat r,
+  /proc/[0-9]*/status r,
+  /proc/version r,
+  /sys/class/net/ r,
+  /sys/class/net/** r,
+  /sys/devices/virtual/net/ r,
+  /sys/devices/virtual/net/** r,
+
+  /var/lib/NetworkManager/ r,
+  /var/lib/NetworkManager/** rw,
+  /var/run/NetworkManager/ r,
+  /var/run/NetworkManager/** rw,
+  /run/NetworkManager/ r,
+  /run/NetworkManager/** rw,
+  /var/log/NetworkManager w,
+
+  /dev/null rw,
+  /dev/zero r,
+  /dev/urandom r,
+  /dev/random r,
+
+  /usr/sbin/dnsmasq Px -> dnsmasq,
+  /usr/sbin/dhclient Px,
+  /sbin/ip Px,
+  /usr/sbin/iptables Px,
+  /usr/sbin/ip6tables Px,
+  /usr/bin/resolvectl Px,
+
+  /sys/firmware/efi/vars/ r,
+  /sys/firmware/efi/vars/** r,
+
+  owner /tmp/** rw,
+  owner /var/tmp/** rw,
+
+  signal peer=unconfined,
+  signal peer=/usr/sbin/NetworkManager,
+
+  deny /etc/shadow r,
+  deny /root/** rwx,
+  deny /proc/mem rwx,
+
+  dbus send,
+  dbus receive,
+}

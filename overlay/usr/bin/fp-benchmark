@@ -1,0 +1,237 @@
+#!/bin/bash
+#
+# Fedora-Pop Benchmark Utility
+# Run specific performance benchmarks
+#
+
+set -euo pipefail
+
+# Color codes
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+log_info() { echo -e "${BLUE}[*]${NC} $*"; }
+log_success() { echo -e "${GREEN}[✓]${NC} $*"; }
+log_error() { echo -e "${RED}[✗]${NC} $*" >&2; }
+log_warn() { echo -e "${YELLOW}[!]${NC} $*"; }
+
+show_help() {
+    cat << 'EOF'
+Fedora-Pop Benchmark Utility
+
+USAGE:
+    fp-benchmark [BENCHMARK] [OPTIONS]
+
+BENCHMARKS:
+    cpu                 CPU performance benchmark
+    memory              Memory performance benchmark
+    disk                Disk I/O benchmark
+    network             Network performance benchmark
+    boot                Boot time measurement
+    all                 Run all benchmarks
+    quick               Quick performance check
+
+OPTIONS:
+    -d, --duration SEC  Benchmark duration in seconds
+    -t, --threads NUM   Number of threads
+    -s, --size SIZE     Test size (small/medium/large)
+    -r, --repeat NUM    Number of repetitions
+    --export FILE       Export results to file
+    -h, --help          Show this help
+
+EXAMPLES:
+    # CPU benchmark
+    fp-benchmark cpu
+
+    # Memory benchmark with 60 second duration
+    fp-benchmark memory -d 60
+
+    # Disk benchmark with large dataset
+    fp-benchmark disk -s large
+
+    # All benchmarks
+    fp-benchmark all --export results.txt
+
+EOF
+}
+
+# CPU benchmark
+benchmark_cpu() {
+    local duration="${1:-30}"
+    local threads="${2:-0}"
+    
+    log_info "CPU Benchmark (duration: ${duration}s)"
+    
+    if ! command -v sysbench &> /dev/null; then
+        log_error "sysbench not installed"
+        return 1
+    fi
+    
+    local thread_opt=""
+    if [[ $threads -gt 0 ]]; then
+        thread_opt="--threads=$threads"
+    fi
+    
+    sysbench cpu --cpu-max-prime=20000 --time="$duration" $thread_opt run
+}
+
+# Memory benchmark
+benchmark_memory() {
+    local duration="${1:-30}"
+    
+    log_info "Memory Benchmark (duration: ${duration}s)"
+    
+    if ! command -v sysbench &> /dev/null; then
+        log_error "sysbench not installed"
+        return 1
+    fi
+    
+    sysbench memory --time="$duration" run
+}
+
+# Disk I/O benchmark
+benchmark_disk() {
+    local size="${1:-1G}"
+    
+    log_info "Disk I/O Benchmark (size: $size)"
+    
+    if ! command -v fio &> /dev/null; then
+        log_warn "fio not installed, using basic test"
+        
+        log_info "Sequential write test..."
+        time (dd if=/dev/zero of=/tmp/bench-seq.dat bs=1M count=1024 && sync && rm -f /tmp/bench-seq.dat)
+        
+        log_info "Random I/O test..."
+        fio --name=random-read --ioengine=libaio --iodepth=16 --rw=randread \
+            --bs=4k --direct=1 --size=512M --numjobs=4 --runtime=10 --group_reporting \
+            --output=/dev/null 2>&1 | tail -20
+        
+        return 0
+    fi
+    
+    log_info "Sequential read..."
+    fio --name=seq-read --ioengine=libaio --rw=read --bs=4k --size="$size" --iodepth=1 \
+        --direct=1 --output=/dev/null 2>&1 | tail -10
+    
+    log_info "Random read..."
+    fio --name=rand-read --ioengine=libaio --rw=randread --bs=4k --size="$size" --iodepth=16 \
+        --direct=1 --output=/dev/null 2>&1 | tail -10
+}
+
+# Network benchmark
+benchmark_network() {
+    log_info "Network Performance Benchmark"
+    
+    # Network interface stats
+    echo -e "${CYAN}Network Interfaces:${NC}"
+    ip -s link | grep -E "^[0-9]|RX bytes|TX bytes"
+    
+    echo
+    echo -e "${CYAN}Network Speed Test:${NC}"
+    
+    if command -v speedtest-cli &> /dev/null; then
+        speedtest-cli --simple || log_warn "speedtest-cli failed"
+    else
+        log_warn "speedtest-cli not installed"
+        log_info "Install with: pip install speedtest-cli"
+    fi
+}
+
+# Boot time measurement
+benchmark_boot() {
+    log_info "Boot Time Analysis"
+    
+    if command -v systemd-analyze &> /dev/null; then
+        systemd-analyze || return 1
+        echo
+        systemd-analyze blame | head -20
+    else
+        log_error "systemd-analyze not found"
+        return 1
+    fi
+}
+
+# Quick benchmark
+benchmark_quick() {
+    log_info "Quick Performance Check"
+    echo
+    
+    # CPU cores
+    local cores=$(nproc --all)
+    echo -e "${CYAN}CPU Cores:${NC} $cores"
+    
+    # CPU freq
+    echo -e "${CYAN}CPU Frequency:${NC}"
+    grep "^model name" /proc/cpuinfo | head -1 | sed 's/.*: /  /'
+    
+    # Memory
+    local mem=$(free -h | grep Mem | awk '{print $2}')
+    echo -e "${CYAN}Total Memory:${NC} $mem"
+    
+    # Memory bandwidth
+    if command -v sysbench &> /dev/null; then
+        echo
+        echo -e "${CYAN}Memory Bandwidth Test:${NC}"
+        sysbench memory --time=10 run 2>/dev/null | grep "total_time\|throughput"
+    fi
+    
+    # Disk space
+    echo
+    echo -e "${CYAN}Disk Space:${NC}"
+    df -h / | tail -1 | awk '{print "  " $1 ": " $4 " available"}'
+    
+    # Boot time
+    if command -v systemd-analyze &> /dev/null; then
+        echo
+        echo -e "${CYAN}Boot Time:${NC}"
+        systemd-analyze | grep "Startup finished"
+    fi
+}
+
+# Main
+main() {
+    local benchmark="${1:-all}"
+    local duration=30
+    local threads=0
+    local size="1G"
+    
+    while [[ $# -gt 1 ]]; do
+        case "$2" in
+            -d|--duration) duration="$3"; shift 2 ;;
+            -t|--threads) threads="$3"; shift 2 ;;
+            -s|--size) size="$3"; shift 2 ;;
+            *) shift ;;
+        esac
+    done
+    
+    case "$benchmark" in
+        cpu) benchmark_cpu "$duration" "$threads" ;;
+        memory) benchmark_memory "$duration" ;;
+        disk) benchmark_disk "$size" ;;
+        network) benchmark_network ;;
+        boot) benchmark_boot ;;
+        quick) benchmark_quick ;;
+        all)
+            benchmark_quick
+            echo; echo
+            benchmark_cpu 20 0
+            echo; echo
+            benchmark_memory 20
+            echo; echo
+            benchmark_disk "512M"
+            ;;
+        -h|--help|help)
+            show_help
+            ;;
+        *)
+            log_error "Unknown benchmark: $benchmark"
+            return 1
+            ;;
+    esac
+}
+
+main "$@"

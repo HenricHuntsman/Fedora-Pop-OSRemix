@@ -1,0 +1,46 @@
+# Fedora-Pop I/O Scheduler Optimization
+# Applies best-performing I/O scheduler based on storage device type
+
+# ════════════════════════════════════════════════════════════════
+# SSD with rotating media characteristics
+# Use mq-deadline for good balance of latency and throughput
+# ════════════════════════════════════════════════════════════════
+ACTION=="add|change", KERNEL=="sd*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="mq-deadline"
+
+# ════════════════════════════════════════════════════════════════
+# NVMe drives (high-performance, internal scheduling)
+# Use "none" (noop) for minimal overhead; NVMe handles scheduling
+# ════════════════════════════════════════════════════════════════
+ACTION=="add|change", KERNEL=="nvme*", ATTR{queue/scheduler}="none"
+
+# ════════════════════════════════════════════════════════════════
+# MMC/eMMC storage (mobile devices, SD cards)
+# Use mq-deadline for consistency
+# ════════════════════════════════════════════════════════════════
+ACTION=="add|change", KERNEL=="mmcblk*", ATTR{queue/scheduler}="mq-deadline"
+
+# ════════════════════════════════════════════════════════════════
+# Virtual block devices (loop, dm, etc.)
+# Use mq-deadline for consistent performance
+# ════════════════════════════════════════════════════════════════
+ACTION=="add|change", KERNEL=="dm-*", ATTR{queue/scheduler}="mq-deadline"
+
+# ════════════════════════════════════════════════════════════════
+# Read-ahead optimization
+# Increase read-ahead for better sequential I/O performance
+# ════════════════════════════════════════════════════════════════
+ACTION=="add|change", KERNEL=="sd*", ATTR{queue/read_ahead_kb}="2048"
+ACTION=="add|change", KERNEL=="mmcblk*", ATTR{queue/read_ahead_kb}="1024"
+
+# ════════════════════════════════════════════════════════════════
+# Queue depth optimization
+# Increase queue depth for better parallelism
+# ════════════════════════════════════════════════════════════════
+ACTION=="add|change", KERNEL=="sd*", ATTR{queue/nr_requests}="512"
+ACTION=="add|change", KERNEL=="nvme*", ATTR{queue/nr_requests}="1024"
+
+# ════════════════════════════════════════════════════════════════
+# Writeback cache settings
+# Aggressive cache for better throughput
+# ════════════════════════════════════════════════════════════════
+ACTION=="add|change", KERNEL=="sd*", ATTR{queue/write_cache}="write back"

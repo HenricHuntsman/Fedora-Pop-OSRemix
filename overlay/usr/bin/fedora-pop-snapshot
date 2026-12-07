@@ -1,0 +1,560 @@
+#!/bin/bash
+#
+# Fedora-Pop System Snapshot & Rollback
+# Create snapshots and rollback to previous states
+#
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOOLKIT_VERSION="2.0.0"
+SNAPSHOT_DIR="${SNAPSHOT_DIR:-/var/snapshots}"
+
+# Color codes
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+# Logging
+log_info() { echo -e "${BLUE}[*]${NC} $*"; }
+log_success() { echo -e "${GREEN}[✓]${NC} $*"; }
+log_error() { echo -e "${RED}[✗]${NC} $*" >&2; }
+log_warn() { echo -e "${YELLOW}[!]${NC} $*"; }
+
+show_help() {
+    cat << 'EOF'
+Fedora-Pop System Snapshot & Rollback
+
+USAGE:
+    fedora-pop snapshot [COMMAND] [OPTIONS]
+
+COMMANDS:
+    create              Create a system snapshot
+    list                List available snapshots
+    info                Show snapshot details
+    rollback            Rollback to previous snapshot
+    delete              Delete a snapshot
+    schedule            Setup automatic snapshots
+    restore             Restore specific files from snapshot
+    mount               Mount snapshot for browsing
+    umount              Unmount snapshot
+    cleanup             Remove old snapshots
+    status              Show snapshot status
+    help                Show this help
+
+SNAPSHOT OPTIONS:
+    --name NAME         Snapshot name
+    --desc DESCRIPTION  Snapshot description
+    --tag TAG          Snapshot tag (pre-update, etc)
+    --compress         Compress snapshot (slower, smaller)
+    --incremental      Create incremental snapshot
+
+EXAMPLES:
+    # Create snapshot
+    fedora-pop snapshot create --tag pre-update
+
+    # List snapshots
+    fedora-pop snapshot list
+
+    # Rollback to previous
+    fedora-pop snapshot rollback --name snapshot-20261206
+
+    # Restore specific file
+    fedora-pop snapshot restore --name snapshot-20261206 --file /etc/fstab
+
+    # Schedule automatic snapshots
+    fedora-pop snapshot schedule --interval daily
+
+EOF
+}
+
+# Check if running as root
+require_root() {
+    if [[ $EUID -ne 0 ]]; then
+        log_error "This command requires root privileges"
+        return 1
+    fi
+}
+
+# Initialize snapshot system
+init_snapshots() {
+    mkdir -p "$SNAPSHOT_DIR"
+    mkdir -p "$SNAPSHOT_DIR/metadata"
+    mkdir -p "$SNAPSHOT_DIR/incremental"
+    
+    # Create snapshot database
+    if [[ ! -f "$SNAPSHOT_DIR/.snapshots.db" ]]; then
+        cat > "$SNAPSHOT_DIR/.snapshots.db" << 'DBEOF'
+# Snapshot Database
+# Format: name|timestamp|tag|size|description|mountpoint
+DBEOF
+    fi
+}
+
+# Create a new snapshot
+cmd_create() {
+    require_root || return 1
+    
+    local name=""
+    local desc=""
+    local tag=""
+    local compress=false
+    local incremental=false
+    
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --name) name="$2"; shift 2 ;;
+            --desc) desc="$2"; shift 2 ;;
+            --tag) tag="$2"; shift 2 ;;
+            --compress) compress=true; shift ;;
+            --incremental) incremental=true; shift ;;
+            *) shift ;;
+        esac
+    done
+    
+    init_snapshots
+    
+    # Generate name if not provided
+    if [[ -z "$name" ]]; then
+        name="snapshot-$(date +%Y%m%d-%H%M%S)"
+    fi
+    
+    local snapshot_path="$SNAPSHOT_DIR/$name"
+    
+    if [[ -d "$snapshot_path" ]]; then
+        log_error "Snapshot already exists: $name"
+        return 1
+    fi
+    
+    log_info "Creating snapshot: $name"
+    log_info "Tag: ${tag:-none}"
+    
+    mkdir -p "$snapshot_path"
+    
+    # Create metadata file
+    cat > "$snapshot_path/metadata.txt" << METAEOF
+Snapshot Name: $name
+Created: $(date)
+Tag: ${tag:-none}
+Description: ${desc:-No description}
+Filesystem: $(df / | tail -1 | awk '{print $1}')
+Kernel: $(uname -r)
+Mounted: false
+METAEOF
+    
+    # Create snapshot archive
+    log_info "Archiving system state..."
+    
+    local archive_opts="-cf"
+    if [[ "$compress" == "true" ]]; then
+        archive_opts="-czf"
+        log_info "Compressing snapshot (this may take time)..."
+    fi
+    
+    local archive_file="$snapshot_path/system.tar$([[ "$compress" == "true" ]] && echo ".gz" || echo "")"
+    
+    # Create tarball excluding certain paths
+    if tar $archive_opts "$archive_file" \
+        --exclude=/proc \
+        --exclude=/sys \
+        --exclude=/dev \
+        --exclude=/run \
+        --exclude=/mnt \
+        --exclude=/media \
+        --exclude=/tmp \
+        --exclude=/var/cache \
+        --exclude=/var/log \
+        --exclude="$SNAPSHOT_DIR" \
+        --exclude=/.cache \
+        / 2>/dev/null; then
+        
+        local size=$(du -sh "$snapshot_path" | cut -f1)
+        log_success "Snapshot created: $name ($size)"
+        
+        # Update database
+        echo "$name|$(date +%s)|${tag:-none}|$size|${desc:-}|false" >> "$SNAPSHOT_DIR/.snapshots.db"
+    else
+        log_error "Snapshot creation failed"
+        rm -rf "$snapshot_path"
+        return 1
+    fi
+}
+
+# List snapshots
+cmd_list() {
+    init_snapshots
+    
+    log_info "Available snapshots:"
+    echo
+    
+    if [[ -f "$SNAPSHOT_DIR/.snapshots.db" ]]; then
+        grep -v "^#" "$SNAPSHOT_DIR/.snapshots.db" | while IFS='|' read -r name timestamp tag size desc mounted; do
+            if [[ -n "$name" && "$name" != "Snapshot" ]]; then
+                printf "  ${GREEN}►${NC} %-30s | %10s | Tag: %s\n" "$name" "$size" "$tag"
+                if [[ -n "$desc" ]]; then
+                    printf "    Description: %s\n" "$desc"
+                fi
+            fi
+        done
+    else
+        log_warn "No snapshots found"
+    fi
+}
+
+# Show snapshot information
+cmd_info() {
+    local name="${1:-}"
+    
+    if [[ -z "$name" ]]; then
+        log_error "Snapshot name required"
+        return 1
+    fi
+    
+    init_snapshots
+    
+    local snapshot_path="$SNAPSHOT_DIR/$name"
+    
+    if [[ ! -d "$snapshot_path" ]]; then
+        log_error "Snapshot not found: $name"
+        return 1
+    fi
+    
+    log_info "Snapshot Information: $name"
+    echo
+    
+    if [[ -f "$snapshot_path/metadata.txt" ]]; then
+        cat "$snapshot_path/metadata.txt" | sed 's/^/  /'
+    fi
+    
+    echo
+    echo -e "${CYAN}Archive Details:${NC}"
+    ls -lh "$snapshot_path/"* 2>/dev/null | awk '{print "  " $9 " (" $5 ")"}' || echo "  No archives found"
+}
+
+# Rollback to a snapshot
+cmd_rollback() {
+    require_root || return 1
+    
+    local name="${1:-}"
+    
+    if [[ -z "$name" ]]; then
+        log_error "Snapshot name required"
+        return 1
+    fi
+    
+    local snapshot_path="$SNAPSHOT_DIR/$name"
+    
+    if [[ ! -d "$snapshot_path" ]]; then
+        log_error "Snapshot not found: $name"
+        return 1
+    fi
+    
+    log_warn "WARNING: Rollback will restore your system to the snapshot state"
+    log_warn "Current system state will be lost (except excluded directories)"
+    echo
+    
+    read -p "Type 'ROLLBACK' to confirm: " confirm
+    
+    if [[ "$confirm" != "ROLLBACK" ]]; then
+        log_warn "Rollback cancelled"
+        return 0
+    fi
+    
+    log_info "Starting rollback to: $name"
+    log_warn "This process will take several minutes..."
+    
+    # Find archive file
+    local archive_file=""
+    if [[ -f "$snapshot_path/system.tar.gz" ]]; then
+        archive_file="$snapshot_path/system.tar.gz"
+    elif [[ -f "$snapshot_path/system.tar" ]]; then
+        archive_file="$snapshot_path/system.tar"
+    else
+        log_error "No archive found in snapshot"
+        return 1
+    fi
+    
+    # Perform rollback
+    log_info "Extracting snapshot..."
+    if tar -xf "$archive_file" -C / 2>/dev/null; then
+        log_success "Rollback complete"
+        log_warn "System reboot is recommended"
+        
+        # Create restore point
+        log_info "Creating pre-rollback backup..."
+        cmd_create --name "pre-rollback-$(date +%Y%m%d-%H%M%S)" --tag "auto-backup"
+    else
+        log_error "Rollback failed"
+        return 1
+    fi
+}
+
+# Delete a snapshot
+cmd_delete() {
+    require_root || return 1
+    
+    local name="${1:-}"
+    
+    if [[ -z "$name" ]]; then
+        log_error "Snapshot name required"
+        return 1
+    fi
+    
+    local snapshot_path="$SNAPSHOT_DIR/$name"
+    
+    if [[ ! -d "$snapshot_path" ]]; then
+        log_error "Snapshot not found: $name"
+        return 1
+    fi
+    
+    log_warn "Deleting snapshot: $name"
+    read -p "Confirm deletion [y/N]: " confirm
+    
+    if [[ "$confirm" == "y" || "$confirm" == "Y" ]]; then
+        rm -rf "$snapshot_path"
+        
+        # Remove from database
+        sed -i "/^$name|/d" "$SNAPSHOT_DIR/.snapshots.db"
+        
+        log_success "Snapshot deleted"
+    else
+        log_warn "Deletion cancelled"
+    fi
+}
+
+# Restore specific files from snapshot
+cmd_restore() {
+    require_root || return 1
+    
+    local name=""
+    local file=""
+    
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --name) name="$2"; shift 2 ;;
+            --file) file="$2"; shift 2 ;;
+            *) shift ;;
+        esac
+    done
+    
+    if [[ -z "$name" || -z "$file" ]]; then
+        log_error "Snapshot name and file path required"
+        return 1
+    fi
+    
+    local snapshot_path="$SNAPSHOT_DIR/$name"
+    
+    if [[ ! -d "$snapshot_path" ]]; then
+        log_error "Snapshot not found: $name"
+        return 1
+    fi
+    
+    # Find archive
+    local archive_file=""
+    if [[ -f "$snapshot_path/system.tar.gz" ]]; then
+        archive_file="$snapshot_path/system.tar.gz"
+    elif [[ -f "$snapshot_path/system.tar" ]]; then
+        archive_file="$snapshot_path/system.tar"
+    else
+        log_error "No archive found"
+        return 1
+    fi
+    
+    log_info "Restoring file from snapshot: $file"
+    
+    # Extract specific file
+    if tar -xf "$archive_file" -C / ".${file}" 2>/dev/null; then
+        log_success "File restored: $file"
+    else
+        log_error "File not found in snapshot: $file"
+        return 1
+    fi
+}
+
+# Schedule automatic snapshots
+cmd_schedule() {
+    require_root || return 1
+    
+    local interval="${1:-daily}"
+    
+    log_info "Setting up automatic snapshots ($interval)"
+    
+    # Create cron job
+    local cron_expr="0 2 * * *"  # Default: daily at 2 AM
+    
+    case "$interval" in
+        hourly)
+            cron_expr="0 * * * *"
+            ;;
+        daily)
+            cron_expr="0 2 * * *"
+            ;;
+        weekly)
+            cron_expr="0 2 * * 0"
+            ;;
+        monthly)
+            cron_expr="0 2 1 * *"
+            ;;
+        *)
+            log_error "Invalid interval: $interval"
+            return 1
+            ;;
+    esac
+    
+    local cron_job="$cron_expr $0 create --tag auto-$interval"
+    
+    # Add to crontab
+    (crontab -l 2>/dev/null | grep -v "fedora-pop snapshot"; echo "$cron_job") | crontab -
+    
+    log_success "Automatic snapshots scheduled ($interval)"
+}
+
+# Mount snapshot for browsing
+cmd_mount() {
+    require_root || return 1
+    
+    local name="${1:-}"
+    
+    if [[ -z "$name" ]]; then
+        log_error "Snapshot name required"
+        return 1
+    fi
+    
+    local snapshot_path="$SNAPSHOT_DIR/$name"
+    local mount_point="/mnt/snapshot-$name"
+    
+    if [[ ! -d "$snapshot_path" ]]; then
+        log_error "Snapshot not found: $name"
+        return 1
+    fi
+    
+    mkdir -p "$mount_point"
+    
+    # Find archive
+    local archive_file=""
+    if [[ -f "$snapshot_path/system.tar.gz" ]]; then
+        archive_file="$snapshot_path/system.tar.gz"
+    elif [[ -f "$snapshot_path/system.tar" ]]; then
+        archive_file="$snapshot_path/system.tar"
+    else
+        log_error "No archive found"
+        return 1
+    fi
+    
+    log_info "Mounting snapshot at $mount_point"
+    log_info "Extracting archive (read-only)..."
+    
+    # Extract to mount point
+    tar -xf "$archive_file" -C "$mount_point" 2>/dev/null || {
+        log_error "Failed to extract snapshot"
+        rmdir "$mount_point"
+        return 1
+    }
+    
+    log_success "Snapshot mounted at $mount_point"
+    log_info "Browse contents and use: fedora-pop snapshot umount $name"
+}
+
+# Unmount snapshot
+cmd_umount() {
+    require_root || return 1
+    
+    local name="${1:-}"
+    
+    if [[ -z "$name" ]]; then
+        log_error "Snapshot name required"
+        return 1
+    fi
+    
+    local mount_point="/mnt/snapshot-$name"
+    
+    if [[ ! -d "$mount_point" ]]; then
+        log_error "Mount point not found: $mount_point"
+        return 1
+    fi
+    
+    log_info "Unmounting snapshot: $name"
+    rm -rf "$mount_point"
+    
+    log_success "Snapshot unmounted"
+}
+
+# Cleanup old snapshots
+cmd_cleanup() {
+    require_root || return 1
+    
+    log_info "Cleaning up old snapshots..."
+    
+    init_snapshots
+    
+    # Keep only last 10 snapshots, delete older ones
+    local snapshots=$(grep -v "^#" "$SNAPSHOT_DIR/.snapshots.db" | sort -t'|' -k2 -rn | tail -n +11 | cut -d'|' -f1)
+    local deleted=0
+    
+    while IFS= read -r name; do
+        if [[ -n "$name" ]]; then
+            log_info "Deleting old snapshot: $name"
+            rm -rf "$SNAPSHOT_DIR/$name"
+            sed -i "/^$name|/d" "$SNAPSHOT_DIR/.snapshots.db"
+            ((deleted++))
+        fi
+    done <<< "$snapshots"
+    
+    log_success "Deleted $deleted old snapshots"
+}
+
+# Show snapshot status
+cmd_status() {
+    init_snapshots
+    
+    log_info "Snapshot System Status"
+    echo
+    
+    echo -e "${CYAN}Storage:${NC}"
+    if [[ -d "$SNAPSHOT_DIR" ]]; then
+        du -sh "$SNAPSHOT_DIR" | awk '{print "  Used: " $1}'
+    fi
+    
+    echo
+    echo -e "${CYAN}Total Snapshots:${NC}"
+    if [[ -f "$SNAPSHOT_DIR/.snapshots.db" ]]; then
+        local count=$(grep -v "^#" "$SNAPSHOT_DIR/.snapshots.db" | grep -v "^$" | wc -l)
+        echo "  Count: $count"
+    fi
+    
+    echo
+    echo -e "${CYAN}Recent Snapshots:${NC}"
+    if [[ -f "$SNAPSHOT_DIR/.snapshots.db" ]]; then
+        grep -v "^#" "$SNAPSHOT_DIR/.snapshots.db" | sort -t'|' -k2 -rn | head -5 | \
+            while IFS='|' read -r name timestamp tag size desc mounted; do
+                printf "  • %s (%s)\n" "$name" "$size"
+            done || echo "  None"
+    fi
+}
+
+# Main router
+main() {
+    local cmd="${1:-help}"
+    shift || true
+    
+    case "$cmd" in
+        create) cmd_create "$@" ;;
+        list) cmd_list "$@" ;;
+        info) cmd_info "$@" ;;
+        rollback) cmd_rollback "$@" ;;
+        delete) cmd_delete "$@" ;;
+        restore) cmd_restore "$@" ;;
+        schedule) cmd_schedule "$@" ;;
+        mount) cmd_mount "$@" ;;
+        umount) cmd_umount "$@" ;;
+        cleanup) cmd_cleanup "$@" ;;
+        status) cmd_status "$@" ;;
+        -h|--help|help) show_help ;;
+        *) log_error "Unknown command: $cmd"; return 1 ;;
+    esac
+}
+
+main "$@"

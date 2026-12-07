@@ -1,0 +1,177 @@
+name: Performance Monitoring & Baseline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    # Daily baseline establishment
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  performance-baseline:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            python3-psutil \
+            linux-tools-generic \
+            sysstat \
+            dmidecode
+
+          pip install psutil plotly
+
+      - name: Establish performance baseline
+        run: |
+          chmod +x scripts/ci-performance-baseline.sh
+          ./scripts/ci-performance-baseline.sh .github/performance-baselines establish
+
+      - name: Generate performance report
+        run: |
+          ./scripts/ci-performance-baseline.sh .github/performance-baselines report
+
+      - name: Export metrics for analysis
+        run: |
+          ./scripts/ci-performance-baseline.sh .github/performance-baselines export
+
+      - name: Set output variables
+        id: metrics
+        run: |
+          ./scripts/ci-performance-baseline.sh .github/performance-baselines github-output
+
+      - name: Create performance comment
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const fs = require('fs');
+            const metrics = JSON.parse(fs.readFileSync('.github/performance-baselines/metrics.json', 'utf8'));
+            const sys = metrics.system;
+
+            const comment = `## 📊 Performance Baseline
+
+            **System Metrics:**
+            - CPU Usage: ${sys.cpu_usage_percent}%
+            - Memory: ${sys.memory_used_mb}MB / ${sys.memory_total_mb}MB (${sys.memory_usage_percent}%)
+            - Disk Usage: ${sys.disk_usage_percent}%
+            - Load Average: ${sys.load_average}
+            - Processes: ${sys.processes_running}
+
+            **Generated:** ${new Date(metrics.timestamp).toUTCString()}`;
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+
+      - name: Upload performance artifacts
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: performance-baseline
+          path: .github/performance-baselines/
+          retention-days: 30
+
+      - name: Commit baseline updates
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add .github/performance-baselines/baseline.json || true
+          git commit -m "Update performance baseline" || true
+          git push || true
+
+  regression-detection:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-psutil
+          pip install psutil
+
+      - name: Run performance regression tests
+        run: |
+          chmod +x scripts/ci-performance-baseline.sh
+          ./scripts/ci-performance-baseline.sh .github/performance-baselines detect
+
+      - name: Comment on regression
+        if: failure()
+        uses: actions/github-script@v6
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: '⚠️ **Performance Regression Detected** - Review the performance baseline artifacts for details.'
+            });
+
+  profiling-suite:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install profiling tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            linux-tools-generic \
+            sysstat \
+            python3-psutil \
+            python3-flask \
+            python3-flask-cors
+
+          pip install psutil plotly
+
+      - name: Run comprehensive profiling
+        run: |
+          chmod +x scripts/profile-system.sh
+          ./scripts/profile-system.sh .github/profiles/full 60
+
+      - name: Generate profiling report
+        run: |
+          cat .github/profiles/full/SUMMARY.txt || echo "No summary available"
+
+      - name: Upload profiling artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: system-profiling
+          path: .github/profiles/
+          retention-days: 60

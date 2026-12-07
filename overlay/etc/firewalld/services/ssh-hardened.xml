@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<service>
+  <short>SSH-Hardened</short>
+  <description>Fedora Pop!_OS Remix - Hardened SSH Service
+Secure Shell (SSH) with enhanced security restrictions and monitoring.</description>
+  <port protocol="tcp" port="22"/>
+  <destination ipv="ipv4" address="0.0.0.0/0"/>
+  <destination ipv="ipv6" address="::/0"/>
+</service>

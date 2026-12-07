@@ -1,0 +1,479 @@
+#!/bin/bash
+#
+# Fedora-Pop System Recovery Toolkit
+# Boot into recovery mode, repair broken systems, restore configs
+#
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOOLKIT_VERSION="2.0.0"
+BACKUP_DIR="${BACKUP_DIR:-/var/backups/fedora-pop}"
+
+# Color codes
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+# Logging
+log_info() { echo -e "${BLUE}[*]${NC} $*"; }
+log_success() { echo -e "${GREEN}[✓]${NC} $*"; }
+log_error() { echo -e "${RED}[✗]${NC} $*" >&2; }
+log_warn() { echo -e "${YELLOW}[!]${NC} $*"; }
+
+show_help() {
+    cat << 'EOF'
+Fedora-Pop System Recovery Toolkit
+
+USAGE:
+    fedora-pop recovery [COMMAND] [OPTIONS]
+
+COMMANDS:
+    boot-recovery       Configure boot into recovery mode
+    repair-boot         Repair broken GRUB/boot configuration
+    selinux-restore     Reset SELinux file labels
+    restore-configs     Restore default system configurations
+    fix-packages        Repair package database corruption
+    emergency-shell     Start emergency recovery shell
+    backup              Create system backup
+    restore             Restore from backup
+    fsck                Run filesystem check and repair
+    network-reset       Reset network configuration
+    permissions-fix     Repair broken file permissions
+    verify-system       Verify system integrity
+    rollback-kernel     Rollback to previous kernel
+    help                Show this help
+
+OPTIONS:
+    --dry-run          Show what would be done
+    --verbose          Verbose output
+    --backup PATH      Backup directory
+    --restore PATH     Restore from path
+
+EXAMPLES:
+    # Repair boot configuration
+    fedora-pop recovery repair-boot
+
+    # Reset SELinux labels
+    fedora-pop recovery selinux-restore
+
+    # Create system backup
+    fedora-pop recovery backup --backup /mnt/backup
+
+    # Restore from backup
+    fedora-pop recovery restore --restore /mnt/backup/system.tar.gz
+
+EOF
+}
+
+# Check if running as root
+require_root() {
+    if [[ $EUID -ne 0 ]]; then
+        log_error "This command requires root privileges"
+        return 1
+    fi
+}
+
+# Boot recovery configuration
+cmd_boot_recovery() {
+    log_info "Configuring recovery boot mode..."
+    
+    if ! command -v systemctl &> /dev/null; then
+        log_error "systemd not found"
+        return 1
+    fi
+    
+    log_info "Available recovery targets:"
+    echo "  1. rescue.target    - Basic single-user mode"
+    echo "  2. emergency.target - Minimal emergency shell"
+    echo
+    
+    echo "To boot into recovery mode on next restart:"
+    echo "  sudo systemctl set-default rescue.target"
+    echo "  sudo reboot"
+    echo
+    echo "To return to normal:"
+    echo "  sudo systemctl set-default graphical.target"
+    echo "  sudo reboot"
+}
+
+# Repair GRUB boot configuration
+cmd_repair_boot() {
+    require_root || return 1
+    
+    log_info "Attempting to repair boot configuration..."
+    
+    # Detect boot device
+    local boot_device=$(df / | tail -1 | awk '{print $1}')
+    local disk=$(echo "$boot_device" | sed 's/[0-9]*$//')
+    
+    log_info "Boot device detected: $boot_device on $disk"
+    
+    # Check if EFI or BIOS
+    if [[ -d /sys/firmware/efi ]]; then
+        log_info "EFI system detected"
+        log_warn "EFI boot repair requires manual intervention"
+        return 0
+    fi
+    
+    log_info "BIOS system detected - rebuilding GRUB..."
+    
+    # Reinstall GRUB
+    if command -v grub2-install &> /dev/null; then
+        grub2-install "$disk" || log_error "GRUB installation failed"
+        grub2-mkconfig -o /boot/grub2/grub.cfg || log_error "GRUB config generation failed"
+        log_success "GRUB repaired"
+    else
+        log_error "GRUB tools not found"
+        return 1
+    fi
+}
+
+# Reset SELinux labels
+cmd_selinux_restore() {
+    require_root || return 1
+    
+    log_info "Resetting SELinux file labels..."
+    
+    if ! command -v getenforce &> /dev/null; then
+        log_error "SELinux not available"
+        return 1
+    fi
+    
+    local selinux_status=$(getenforce)
+    log_info "Current SELinux status: $selinux_status"
+    
+    if [[ "$selinux_status" == "Disabled" ]]; then
+        log_warn "SELinux is disabled, cannot reset labels"
+        return 0
+    fi
+    
+    log_info "Restoring labels for critical system directories..."
+    
+    # Restore labels for key directories
+    local dirs=(
+        /bin /sbin /usr/bin /usr/sbin
+        /lib /lib64 /usr/lib /usr/lib64
+        /boot /etc
+    )
+    
+    for dir in "${dirs[@]}"; do
+        if [[ -d "$dir" ]]; then
+            log_info "Restoring: $dir"
+            restorecon -Rv "$dir" 2>/dev/null || log_warn "Failed to restore $dir"
+        fi
+    done
+    
+    log_success "SELinux labels restored"
+}
+
+# Restore default configurations
+cmd_restore_configs() {
+    require_root || return 1
+    
+    log_info "Restoring default system configurations..."
+    
+    mkdir -p "$BACKUP_DIR"
+    
+    # Backup current configs
+    log_info "Backing up current configurations..."
+    for file in /etc/fstab /etc/hostname /etc/sysconfig/network; do
+        if [[ -f "$file" ]]; then
+            cp "$file" "$BACKUP_DIR/$(basename "$file").backup.$(date +%s)"
+        fi
+    done
+    
+    # Restore default fstab if corrupted
+    if grep -q "^[[:space:]]*$" /etc/fstab; then
+        log_warn "fstab appears corrupted, regenerating..."
+        
+        # Generate new fstab
+        genfstab -U / > /etc/fstab.new
+        
+        if [[ -s /etc/fstab.new ]]; then
+            mv /etc/fstab.new /etc/fstab
+            log_success "fstab regenerated"
+        fi
+    fi
+    
+    log_success "Configuration restore complete"
+}
+
+# Fix package database
+cmd_fix_packages() {
+    require_root || return 1
+    
+    log_info "Repairing package database..."
+    
+    if command -v dnf &> /dev/null; then
+        log_info "Cleaning DNF cache..."
+        dnf clean all
+        
+        log_info "Rebuilding DNF cache..."
+        dnf makecache fast || log_error "Cache rebuild failed"
+        
+        log_info "Checking for broken packages..."
+        dnf check || log_warn "Some packages may be broken"
+        
+        log_success "Package database repair complete"
+    elif command -v rpm &> /dev/null; then
+        log_info "Rebuilding RPM database..."
+        rpm --rebuilddb
+        log_success "RPM database rebuilt"
+    else
+        log_error "No package manager found"
+        return 1
+    fi
+}
+
+# Emergency shell
+cmd_emergency_shell() {
+    log_info "Starting emergency recovery shell..."
+    echo
+    log_warn "Warning: You are in emergency recovery mode"
+    log_warn "Be careful with commands - you have full system access"
+    echo
+    log_info "Available recovery commands:"
+    echo "  fsck - check filesystem"
+    echo "  mount - view/modify mounts"
+    echo "  systemctl - control services"
+    echo "  dnf/rpm - package management"
+    echo "  journalctl - view system logs"
+    echo
+    
+    # Drop to emergency shell
+    /bin/bash
+}
+
+# Filesystem check and repair
+cmd_fsck() {
+    require_root || return 1
+    
+    log_info "Filesystem check and repair tool"
+    
+    log_info "Available filesystems:"
+    df -h | tail -n +2 | sed 's/^/  /'
+    
+    echo
+    log_warn "WARNING: This will check/repair filesystems"
+    log_warn "It's recommended to boot into single-user mode first"
+    
+    read -p "Enter device to check (e.g., /dev/sda1) or press Ctrl+C to cancel: " device
+    
+    if [[ -b "$device" ]]; then
+        log_warn "Running fsck on $device (may take time)..."
+        fsck -n "$device" || {
+            log_error "Errors detected. Run 'sudo fsck -y $device' to repair"
+            return 1
+        }
+        log_success "Filesystem check complete"
+    else
+        log_error "Invalid device: $device"
+        return 1
+    fi
+}
+
+# Reset network configuration
+cmd_network_reset() {
+    require_root || return 1
+    
+    log_info "Resetting network configuration..."
+    
+    if [[ -d /etc/NetworkManager/conf.d ]]; then
+        log_info "Resetting NetworkManager..."
+        systemctl restart NetworkManager
+    fi
+    
+    if [[ -f /etc/sysconfig/network-scripts/ifcfg-eth0 ]]; then
+        log_info "Resetting network interfaces..."
+        systemctl restart network
+    fi
+    
+    log_info "Clearing DNS cache..."
+    systemd-resolve --flush-caches 2>/dev/null || true
+    
+    log_success "Network reset complete"
+    
+    log_info "Network status:"
+    ip addr show | sed 's/^/  /'
+}
+
+# Fix broken file permissions
+cmd_permissions_fix() {
+    require_root || return 1
+    
+    log_info "Repairing system file permissions..."
+    
+    local fixes=0
+    
+    # Fix critical system directories
+    local perms=(
+        "/bin:0755"
+        "/sbin:0755"
+        "/usr/bin:0755"
+        "/usr/sbin:0755"
+        "/lib:0755"
+        "/lib64:0755"
+        "/etc:0755"
+        "/root:0700"
+        "/tmp:1777"
+        "/var/tmp:1777"
+    )
+    
+    for perm_pair in "${perms[@]}"; do
+        local path="${perm_pair%:*}"
+        local perms_val="${perm_pair#*:}"
+        
+        if [[ -e "$path" ]]; then
+            local current=$(stat -c "%a" "$path")
+            if [[ "$current" != "$perms_val" ]]; then
+                log_info "Fixing permissions: $path ($current -> $perms_val)"
+                chmod "$perms_val" "$path"
+                ((fixes++))
+            fi
+        fi
+    done
+    
+    log_success "Fixed $fixes permission issues"
+}
+
+# Verify system integrity
+cmd_verify_system() {
+    log_info "Verifying system integrity..."
+    
+    local issues=0
+    
+    echo -e "${CYAN}Critical Files Check:${NC}"
+    for file in /etc/passwd /etc/shadow /etc/group /etc/sudoers; do
+        if [[ -f "$file" ]]; then
+            if [[ -s "$file" ]]; then
+                echo "  ✓ $file"
+            else
+                echo "  ✗ $file (empty or missing)"
+                ((issues++))
+            fi
+        fi
+    done
+    
+    echo
+    echo -e "${CYAN}System Services Check:${NC}"
+    local services=(systemd dbus NetworkManager sshd)
+    for service in "${services[@]}"; do
+        if systemctl is-active --quiet "$service" 2>/dev/null; then
+            echo "  ✓ $service"
+        else
+            echo "  ⚠ $service (not running)"
+        fi
+    done
+    
+    echo
+    if [[ $issues -eq 0 ]]; then
+        log_success "System integrity verified - no critical issues found"
+    else
+        log_warn "Found $issues critical issues - manual review recommended"
+    fi
+}
+
+# Rollback kernel
+cmd_rollback_kernel() {
+    require_root || return 1
+    
+    log_info "Available kernels:"
+    rpm -qa | grep -i kernel | sed 's/^/  /'
+    
+    echo
+    log_info "To rollback kernel:"
+    echo "  1. sudo grub2-editenv list"
+    echo "  2. sudo grub2-set-default 1"
+    echo "  3. sudo reboot"
+}
+
+# Create system backup
+cmd_backup() {
+    require_root || return 1
+    
+    local backup_dest="${1:-.}"
+    
+    log_info "Creating system backup..."
+    log_warn "This may take several minutes"
+    
+    mkdir -p "$backup_dest"
+    
+    local backup_file="$backup_dest/fedora-pop-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
+    
+    log_info "Backup destination: $backup_file"
+    
+    # Create tarball excluding certain paths
+    tar --exclude=/proc \
+        --exclude=/sys \
+        --exclude=/dev \
+        --exclude=/run \
+        --exclude=/mnt \
+        --exclude=/media \
+        --exclude=/tmp \
+        --exclude=/var/cache \
+        --exclude=/.cache \
+        -czf "$backup_file" / 2>/dev/null || log_error "Backup failed"
+    
+    if [[ -f "$backup_file" ]]; then
+        log_success "Backup created: $backup_file"
+        ls -lh "$backup_file"
+    fi
+}
+
+# Restore from backup
+cmd_restore() {
+    require_root || return 1
+    
+    local restore_file="${1:-.}"
+    
+    if [[ ! -f "$restore_file" ]]; then
+        log_error "Restore file not found: $restore_file"
+        return 1
+    fi
+    
+    log_info "Restoring from backup: $restore_file"
+    log_warn "WARNING: This will overwrite system files!"
+    log_warn "Make sure you have booted into recovery mode first"
+    
+    read -p "Type 'YES' to confirm restore: " confirm
+    
+    if [[ "$confirm" != "YES" ]]; then
+        log_warn "Restore cancelled"
+        return 0
+    fi
+    
+    log_info "Restoring system..."
+    tar -xzf "$restore_file" -C / 2>/dev/null || log_error "Restore failed"
+    
+    log_success "Restore complete - please reboot"
+}
+
+# Main router
+main() {
+    local cmd="${1:-help}"
+    shift || true
+    
+    case "$cmd" in
+        boot-recovery) cmd_boot_recovery "$@" ;;
+        repair-boot) cmd_repair_boot "$@" ;;
+        selinux-restore) cmd_selinux_restore "$@" ;;
+        restore-configs) cmd_restore_configs "$@" ;;
+        fix-packages) cmd_fix_packages "$@" ;;
+        emergency-shell) cmd_emergency_shell "$@" ;;
+        backup) cmd_backup "$@" ;;
+        restore) cmd_restore "$@" ;;
+        fsck) cmd_fsck "$@" ;;
+        network-reset) cmd_network_reset "$@" ;;
+        permissions-fix) cmd_permissions_fix "$@" ;;
+        verify-system) cmd_verify_system "$@" ;;
+        rollback-kernel) cmd_rollback_kernel "$@" ;;
+        -h|--help|help) show_help ;;
+        *) log_error "Unknown command: $cmd"; return 1 ;;
+    esac
+}
+
+main "$@"

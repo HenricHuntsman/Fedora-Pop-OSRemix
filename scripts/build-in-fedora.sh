@@ -2,18 +2,47 @@
 # Build the Fedora-Pop remix ISO INSIDE a Fedora 45 container.
 # Run from the host (Pop!_OS) — needs podman, no host root required.
 #
-#   ./scripts/build-in-fedora.sh
+#   ./scripts/build-in-fedora.sh [gnome|kde|cinnamon|lts]
 #
-# Output: build/Fedora-Pop-45-x86_64.iso
+# Output: build/Fedora-Pop-45-{GNOME|KDE|Cinnamon|LTS}.iso
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$HERE"
 
+VARIANT="${1:-gnome}"
+case "$VARIANT" in
+    gnome)
+        KICKSTART="kickstart/fedora-pop.ks"
+        OUT="build/Fedora-Pop-45-GNOME.iso"
+        LABEL="Fedora-Pop-45-GNOME"
+        ;;
+    kde)
+        KICKSTART="kickstart/fedora-pop-kde.ks"
+        OUT="build/Fedora-Pop-45-KDE.iso"
+        LABEL="Fedora-Pop-45-KDE"
+        ;;
+    cinnamon)
+        KICKSTART="kickstart/fedora-pop-cinnamon.ks"
+        OUT="build/Fedora-Pop-45-Cinnamon.iso"
+        LABEL="Fedora-Pop-45-Cinnamon"
+        ;;
+    lts)
+        KICKSTART="kickstart/fedora-pop-lts.ks"
+        OUT="build/Fedora-Pop-45-LTS.iso"
+        LABEL="Fedora-Pop-45-LTS"
+        ;;
+    *)
+        echo "Usage: $0 [gnome|kde|cinnamon|lts]"
+        exit 1
+        ;;
+esac
+
 IMAGE="${FEDORA_IMAGE:-registry.fedoraproject.org/fedora:45}"
-OUT="build/Fedora-Pop-45.iso"
 mkdir -p build
 
+echo ">> Variant        : $VARIANT"
+echo ">> Kickstart      : $KICKSTART"
 echo ">> Container image : $IMAGE"
 echo ">> Output ISO     : $OUT"
 
@@ -59,8 +88,8 @@ podman run --rm --privileged \
     mkdir -p /work/build
     cd /work/build
     livecd-creator \
-        --config=/work/kickstart/fedora-pop.ks \
-        --fslabel=Fedora-Pop-45 \
+        --config=/work/'"$KICKSTART"' \
+        --fslabel='"$LABEL"' \
         --flat-squashfs \
         --cache=/work/build/cache
 

@@ -1,0 +1,56 @@
+# Fedora Pop!_OSRemix Prometheus Configuration
+# Located in /etc/prometheus/fedora-pop-os-remix.yml
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    monitor: 'fedora-pop-remix'
+    system: 'performance-monitoring'
+
+# Alertmanager configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+# Performance metrics scrape configuration
+scrape_configs:
+  # Node Exporter - System metrics
+  - job_name: 'node'
+    static_configs:
+      - targets: ['localhost:9100']
+
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Optional: PostgreSQL metrics
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['localhost:9187']
+    metrics_path: '/probe'
+
+  # Optional: MySQL metrics
+  - job_name: 'mysql'
+    static_configs:
+      - targets: ['localhost:9104']
+
+  # Optional: Redis metrics
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['localhost:9121']
+
+  # Optional: Docker metrics
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['localhost:8080']
+
+# Alert rules (optional)
+rule_files:
+  - '/etc/prometheus/rules/fedora-pop-alerts.yml'
+
+# Remote storage (optional)
+# remote_write:
+#   - url: "http://localhost:9009/api/v1/push"

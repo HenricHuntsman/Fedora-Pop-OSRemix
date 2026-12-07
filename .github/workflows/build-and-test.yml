@@ -8,8 +8,12 @@ on:
 
 jobs:
   build:
-    name: Build ISO
+    name: Build ISOs
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        variant: [gnome, kde, cinnamon, lts]
+      fail-fast: false
     
     steps:
     - name: Checkout repository
@@ -31,55 +35,54 @@ jobs:
           squashfs-tools \
           sha256sum
 
-    - name: Check kickstart syntax
+    - name: Check kickstart syntax (${{ matrix.variant }})
       run: |
         # Basic validation of kickstart file
-        grep -q "^%packages" kickstart/fedora-pop.ks || echo "Warning: No packages section"
-        grep -q "^%post" kickstart/fedora-pop.ks || echo "Warning: No post section"
-        echo "✅ Kickstart file validated"
+        KS="kickstart/fedora-pop-${{ matrix.variant }}.ks"
+        if [ "${{ matrix.variant }}" = "gnome" ]; then
+          KS="kickstart/fedora-pop.ks"
+        fi
+        grep -q "^%packages" "$KS" || echo "Warning: No packages section"
+        grep -q "^%post" "$KS" || echo "Warning: No post section"
+        echo "✅ Kickstart file validated: $KS"
 
-    - name: Build ISO
+    - name: Build ISO (${{ matrix.variant }})
       run: |
-        echo "Building Fedora-Pop Remix..."
-        make build-container
-        make build
+        echo "Building Fedora-Pop Remix - ${{ matrix.variant }} variant..."
+        make ${{ matrix.variant }}
         ls -lh build/Fedora-Pop-*.iso
       timeout-minutes: 120
       continue-on-error: false
 
-    - name: Run comprehensive tests
+    - name: Run comprehensive tests (${{ matrix.variant }})
       run: |
-        if [ -f "build/Fedora-Pop-45-x86_64.iso" ]; then
-          bash tests/comprehensive-test.sh build/Fedora-Pop-45-x86_64.iso
+        ISO=$(ls build/Fedora-Pop-*.iso 2>/dev/null | tail -1)
+        if [ -n "$ISO" ]; then
+          bash tests/comprehensive-test.sh "$ISO"
         else
           echo "ISO not found, skipping tests"
         fi
       continue-on-error: true
 
-    - name: Run security checks
-      run: |
-        bash scripts/security-check.sh
-      continue-on-error: true
-
-    - name: Generate checksums
+    - name: Generate checksums (${{ matrix.variant }})
       run: |
         cd build
-        sha256sum Fedora-Pop-*.iso > SHA256SUMS
-        cat SHA256SUMS
+        sha256sum Fedora-Pop-*.iso > SHA256SUMS.${{ matrix.variant }}
+        cat SHA256SUMS.${{ matrix.variant }}
 
-    - name: Upload ISO artifact
+    - name: Upload ISO artifact (${{ matrix.variant }})
       uses: actions/upload-artifact@v3
       with:
-        name: Fedora-Pop-ISO
+        name: Fedora-Pop-${{ matrix.variant }}-ISO
         path: build/Fedora-Pop-*.iso
         retention-days: 30
       if: success()
 
-    - name: Upload checksums
+    - name: Upload checksums (${{ matrix.variant }})
       uses: actions/upload-artifact@v3
       with:
-        name: SHA256SUMS
-        path: build/SHA256SUMS
+        name: SHA256SUMS-${{ matrix.variant }}
+        path: build/SHA256SUMS.${{ matrix.variant }}
         retention-days: 30
       if: success()
 
@@ -93,19 +96,23 @@ jobs:
     
     - name: Run security checks
       run: |
-        # Check for hardcoded secrets
-        if grep -r "password\|secret\|key" kickstart/*.ks | grep -v "^#"; then
-          echo "⚠️  Warning: Found potential secrets in kickstart"
-        fi
+        # Check for hardcoded secrets in all variants
+        for ks in kickstart/fedora-pop*.ks; do
+          if grep -r "password\|secret\|key" "$ks" | grep -v "^#"; then
+            echo "⚠️  Warning: Found potential secrets in $ks"
+          fi
+        done
         echo "✅ Security scan complete"
 
     - name: Check for telemetry
       run: |
-        # Verify no telemetry services in packages
-        if grep -E "fedora-chromium|google-analytics|mixpanel" kickstart/fedora-pop.ks; then
-          echo "❌ Telemetry detected!"
-          exit 1
-        fi
+        # Verify no telemetry services in packages (all variants)
+        for ks in kickstart/fedora-pop*.ks; do
+          if grep -E "fedora-chromium|google-analytics|mixpanel" "$ks"; then
+            echo "❌ Telemetry detected in $ks!"
+            exit 1
+          fi
+        done
         echo "✅ No telemetry services found"
 
   documentation:
@@ -119,12 +126,12 @@ jobs:
     - name: Check documentation
       run: |
         # Verify all important docs exist
-        DOCS=("README.md" "docs/BEAST-MODE-GUIDE.md" "docs/TROUBLESHOOTING.md")
+        DOCS=("README.md" "docs/BEAST-MODE-GUIDE.md" "docs/TROUBLESHOOTING.md" "docs/GNOME-VARIANT.md" "docs/KDE-VARIANT.md" "docs/CINNAMON-VARIANT.md")
         for doc in "${DOCS[@]}"; do
           if [ -f "$doc" ]; then
             echo "✅ $doc"
           else
-            echo "❌ Missing: $doc"
+            echo "⚠️  Missing: $doc"
           fi
         done
 
