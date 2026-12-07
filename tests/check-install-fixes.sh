@@ -72,14 +72,17 @@ else
     fail "serial-login does not yield ttyS0 to the autoinstaller (console conflict)"
 fi
 
-# 8. installed bootloader must pin the serial console (plymouth left enabled
-#    for the Fedora/COSMIC splash; headless tests use -smp 1).
-if grep -Eq '^bootloader --location=mbr --append=.*console=ttyS0' "$KS" 2>/dev/null \
-   && ! grep -q 'plymouth.enable=0' "$KS" 2>/dev/null; then
-    ok "bootloader cmdline pins console=ttyS0 with plymouth enabled"
-else
-    fail "bootloader cmdline missing console=ttyS0 or disables plymouth"
-fi
+# 8. installed bootloaders must pin the serial console while keeping Plymouth.
+for ks in "$HERE/kickstart/fedora-pop.ks" \
+          "$HERE/kickstart/fedora-pop-kde.ks" \
+          "$HERE/kickstart/fedora-pop-cinnamon.ks"; do
+    if grep -Eq '^bootloader --append=.*console=ttyS0' "$ks" 2>/dev/null \
+       && ! grep -q 'plymouth.enable=0' "$ks" 2>/dev/null; then
+        ok "$(basename "$ks") pins console=ttyS0 with Plymouth enabled"
+    else
+        fail "$(basename "$ks") is missing console=ttyS0 or disables Plymouth"
+    fi
+done
 
 if [ "$rc" -eq 0 ]; then
     echo "RESULT: PASS"

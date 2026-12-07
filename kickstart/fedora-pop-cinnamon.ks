@@ -540,7 +540,8 @@ glibc-langpack-zh
 # kernel sees one bogus token "splashrd.live.overlay.overlayfs".
 # Do NOT include "rhgb" here: the template appends it, so ours would duplicate it.
 # --location is intentionally omitted so anaconda picks mbr (BIOS) or efi (UEFI).
-bootloader --append="quiet splash "
+# Keep both graphical and serial consoles for headless access and test automation.
+bootloader --append="quiet splash console=tty0 console=ttyS0,115200n8 "
 
 # ---- Post-install (chroot): apply the Fedora-Pop overlay ----
 %post --erroronfail
