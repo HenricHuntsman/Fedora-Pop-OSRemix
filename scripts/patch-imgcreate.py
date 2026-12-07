@@ -139,7 +139,7 @@ if "/mnt/fedora-pop-overlay" not in cs and anchor in cs:
     cs = cs.replace(
         anchor,
         '(cachesrc, "/var/cache/dnf"), '
-        '("/work/overlay", "/mnt/fedora-pop-overlay") ]:',
+        '("/run/install/repo/overlay", "/mnt/fedora-pop-overlay") ]:',
         1,
     )
 if cs != corig:
@@ -193,7 +193,7 @@ import dnf.lock as _v_dl
 
 if "diskspacecheck" not in open(_v_di.__file__).read():
     raise SystemExit("FATAL: diskspacecheck patch did not apply")
-if "/mnt/fedora-pop-overlay" not in open(_v_cr.__file__).read():
+if '("/run/install/repo/overlay", "/mnt/fedora-pop-overlay")' not in open(_v_cr.__file__).read():
     raise SystemExit("FATAL: overlay bind-mount patch did not apply")
 if MARKER5 not in open(_v_fs.__file__).read():
     raise SystemExit("FATAL: download_lock remove patch did not apply")
