@@ -148,7 +148,9 @@ This Fedora-based remix is **not** Pop!_OS COSMIC; on it use the Fedora `.rpm` o
 
 - Building a Fedora ISO requires the Fedora toolchain (`livecd-creator`, `lorax`, `rpm`, `dnf`) which is **not** on Pop!_OS, hence the container build.
 - The overlay is applied by the kickstart `%post` from `/run/install/repo/overlay`.
-- `rootpw --lock` and `user pop/pop` are placeholders — change before shipping.
+- Desktop live sessions use a passwordless auto-login; normal Anaconda installs ask the user to create an account.
+- The fixed-password automated installer is test-only and excluded from normal builds. Include it only for local testing with `FEDORA_POP_INCLUDE_TEST_AUTOINSTALL=1 make gnome`; never distribute that ISO.
+- The LTS kickstart still has a dev-only password hash and is excluded from tagged releases.
 
 ## Verified builds
 

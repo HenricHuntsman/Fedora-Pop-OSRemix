@@ -4,6 +4,7 @@
 # kill Anaconda on first disk growth: with -no-reboot QEMU exits only when the
 # kickstart's `reboot` runs, i.e. confirmed completion. Then we verify the 24G
 # root with guestfish and boot the disk with no ISO attached.
+# Build the test ISO with FEDORA_POP_INCLUDE_TEST_AUTOINSTALL=1.
 set -u
 ISO="$(readlink -f "${1:-build/Fedora-Pop-45.iso}")"
 DISK="${DISK:-$HOME/fp-test.qcow2}"

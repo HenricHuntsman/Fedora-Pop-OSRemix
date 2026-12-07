@@ -18,9 +18,15 @@ for filename in sys.argv[1:]:
         if line.lstrip().startswith("#"):
             continue
         match = pattern.search(line)
-        if match and not match.group(2).startswith(("$", "<")):
-            print(f"{path}:{number}: possible hardcoded credential")
-            found = True
+        if match:
+            value = match.group(2)
+            is_variable = re.fullmatch(
+                r"\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})",
+                value,
+            )
+            if not value.startswith("<") and not is_variable:
+                print(f"{path}:{number}: possible hardcoded credential")
+                found = True
 
 if found:
     sys.exit(1)

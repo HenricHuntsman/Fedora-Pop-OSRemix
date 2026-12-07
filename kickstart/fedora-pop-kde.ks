@@ -680,8 +680,10 @@ ln -sf /usr/lib/systemd/system/fedora-pop-theme.service \
        /etc/systemd/system/graphical-session.target.wants/fedora-pop-theme.service
 # Gated automated installer (only active when fedora-pop.install=1 is on the
 # kernel cmdline; ConditionKernelCommandLine makes it a no-op otherwise).
-ln -sf /etc/systemd/system/fedora-pop-autoinstall.service \
-       /etc/systemd/system/multi-user.target.wants/fedora-pop-autoinstall.service
+if [ -f /etc/systemd/system/fedora-pop-autoinstall.service ]; then
+    ln -sf /etc/systemd/system/fedora-pop-autoinstall.service \
+           /etc/systemd/system/multi-user.target.wants/fedora-pop-autoinstall.service
+fi
 # Serial console getty for headless/serial development access. systemd's
 # getty generator normally creates this from `console=ttyS0`, but enable it
 # explicitly so an installed system always exposes a serial login.

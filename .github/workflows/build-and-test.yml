@@ -87,8 +87,14 @@ jobs:
     
     - name: Run security checks
       run: |
-        python3 scripts/check-hardcoded-secrets.py kickstart/fedora-pop*.ks
+        python3 scripts/check-hardcoded-secrets.py \
+          kickstart/fedora-pop.ks \
+          kickstart/fedora-pop-kde.ks \
+          kickstart/fedora-pop-cinnamon.ks
         echo "✅ Security scan complete"
+
+    - name: Verify test installer is excluded from production overlay
+      run: bash tests/prepare-build-overlay-test.sh
 
     - name: Check for telemetry
       run: |

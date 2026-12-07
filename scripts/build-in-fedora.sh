@@ -4,6 +4,9 @@
 #
 #   ./scripts/build-in-fedora.sh [gnome|kde|cinnamon|lts]
 #
+# Include the gated test installer only for test runs:
+#   FEDORA_POP_INCLUDE_TEST_AUTOINSTALL=1 ./scripts/build-in-fedora.sh gnome
+#
 # Output: build/Fedora-Pop-45-{GNOME|KDE|Cinnamon|LTS}.iso
 set -euo pipefail
 
@@ -39,15 +42,22 @@ case "$VARIANT" in
 esac
 
 IMAGE="${FEDORA_IMAGE:-registry.fedoraproject.org/fedora:45}"
+INCLUDE_TEST_AUTOINSTALL="${FEDORA_POP_INCLUDE_TEST_AUTOINSTALL:-0}"
+if [[ "$INCLUDE_TEST_AUTOINSTALL" != 0 && "$INCLUDE_TEST_AUTOINSTALL" != 1 ]]; then
+    echo "FEDORA_POP_INCLUDE_TEST_AUTOINSTALL must be 0 or 1" >&2
+    exit 1
+fi
 mkdir -p build
 
 echo ">> Variant        : $VARIANT"
 echo ">> Kickstart      : $KICKSTART"
 echo ">> Container image : $IMAGE"
 echo ">> Output ISO     : $OUT"
+echo ">> Test installer : $INCLUDE_TEST_AUTOINSTALL"
 
 podman run --rm --privileged \
   --device /dev/loop-control \
+  -e "FEDORA_POP_INCLUDE_TEST_AUTOINSTALL=$INCLUDE_TEST_AUTOINSTALL" \
   -v "$HERE":/work:Z \
   -w /work \
   "$IMAGE" \
@@ -83,7 +93,10 @@ podman run --rm --privileged \
     # The kickstart applies the overlay from /run/install/repo/overlay.
     # livecd-creator bind-mounts the build repo there during %post.
     mkdir -p /run/install/repo
-    cp -a /work/overlay /run/install/repo/overlay
+    bash /work/scripts/prepare-build-overlay.sh \
+        /work/overlay \
+        /run/install/repo/overlay \
+        "$FEDORA_POP_INCLUDE_TEST_AUTOINSTALL"
 
     mkdir -p /work/build
     cd /work/build
