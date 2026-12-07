@@ -162,61 +162,40 @@ EOF
 }
 
 detect_regression() {
-    log_info "Detecting performance regressions..."
-    
+    log_info "Checking runner resource thresholds (not historical product performance)..."
+
     local baseline_file="${BASELINE_DIR}/baseline.json"
-    
-    if [ ! -f "$baseline_file" ]; then
-        log_error "Baseline file not found: $baseline_file"
-        return 1
-    fi
-    
-    local regression_found=false
-    
-    # Check CPU usage
-    if command -v psutil &> /dev/null 2>&1; then
-        local cpu_usage=$(python3 -c "import psutil; print(psutil.cpu_percent())")
-        local cpu_threshold=$(grep -o '"warning": [0-9]*' "$baseline_file" | head -1 | grep -o '[0-9]*')
-        
-        log_info "CPU usage: ${cpu_usage}% (threshold: ${cpu_threshold}%)"
-        
-        if (( $(echo "$cpu_usage > $cpu_threshold" | bc -l) )); then
-            log_warning "CPU usage exceeds baseline warning threshold"
-            regression_found=true
-        fi
-    fi
-    
-    # Check memory usage
-    if command -v free &> /dev/null; then
-        local mem_usage=$(free | awk 'NR==2{printf "%.0f", $3/$2 * 100}')
-        
-        log_info "Memory usage: ${mem_usage}%"
-        
-        if [ "$mem_usage" -gt 75 ]; then
-            log_warning "Memory usage exceeds baseline warning threshold"
-            regression_found=true
-        fi
-    fi
-    
-    # Check disk usage
-    if command -v df &> /dev/null; then
-        local disk_usage=$(df / | awk 'NR==2 {print $5}' | sed 's/%//')
-        
-        log_info "Disk usage: ${disk_usage}%"
-        
-        if [ "$disk_usage" -gt 85 ]; then
-            log_warning "Disk usage exceeds baseline warning threshold"
-            regression_found=true
-        fi
-    fi
-    
-    if [ "$regression_found" = true ]; then
-        log_error "Performance regression detected"
-        return 1
-    else
-        log_success "No significant performance regressions detected"
-        return 0
-    fi
+    python3 - "$baseline_file" <<'PY'
+import json
+import sys
+
+import psutil
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as stream:
+        thresholds = json.load(stream)["thresholds"]
+    keys = ("cpu_usage_percent", "memory_usage_percent", "disk_usage_percent")
+    limits = {key: float(thresholds[key]["warning"]) for key in keys}
+    if not all(0 <= value <= 100 for value in limits.values()):
+        raise ValueError("thresholds must be in the range 0..100")
+except (OSError, ValueError, TypeError, KeyError) as exc:
+    print(f"Invalid or missing resource threshold policy: {exc}", file=sys.stderr)
+    sys.exit(1)
+
+metrics = {
+    "cpu_usage_percent": psutil.cpu_percent(interval=1),
+    "memory_usage_percent": psutil.virtual_memory().percent,
+    "disk_usage_percent": psutil.disk_usage("/").percent,
+}
+failed = False
+for key, value in metrics.items():
+    limit = limits[key]
+    print(f"{key}: {value:.1f}% (warning threshold: {limit:g}%)")
+    if value > limit:
+        print(f"Resource threshold exceeded: {key}", file=sys.stderr)
+        failed = True
+sys.exit(1 if failed else 0)
+PY
 }
 
 generate_report() {

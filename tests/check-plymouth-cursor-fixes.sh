@@ -105,6 +105,20 @@ else
     echo "[SKIP] plymouth-doctor (python3 or script not available)"
 fi
 
+# 7. The desktop editions must request a real boot kernel explicitly.
+for variant in fedora-pop fedora-pop-kde fedora-pop-cinnamon; do
+    ks="$HERE/kickstart/$variant.ks"
+    for pkg in kernel kernel-core kernel-modules-core kernel-modules; do
+        grep -Fxq "$pkg" "$ks" || fail "$variant missing $pkg"
+    done
+    grep -Fq 'Missing bootable kernel in live installroot' "$ks" || fail "$variant missing kernel guard"
+done
+cinnamon="$HERE/kickstart/fedora-pop-cinnamon.ks"
+for pkg in lightdm lightdm-gtk xorg-x11-server-Xorg; do
+    grep -Fxq "$pkg" "$cinnamon" || fail "Cinnamon missing $pkg"
+done
+grep -Fxq 'mkdir -p /etc/lightdm/lightdm.conf.d' "$cinnamon" || fail "Cinnamon LightDM configuration directory is not created"
+
 if [ "$rc" -eq 0 ]; then
     echo "RESULT: PASS"
 else
