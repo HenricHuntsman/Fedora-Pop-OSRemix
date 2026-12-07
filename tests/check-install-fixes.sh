@@ -84,14 +84,23 @@ for ks in "$HERE/kickstart/fedora-pop.ks" \
     fi
 done
 
-# 9. Desktop Kickstarts must install a kernel before generating the live initramfs.
+# 9. Desktop Kickstarts must install a bootable kernel and validate it before
+#    generating the live initramfs.
 for ks in "$HERE/kickstart/fedora-pop.ks" \
           "$HERE/kickstart/fedora-pop-kde.ks" \
           "$HERE/kickstart/fedora-pop-cinnamon.ks"; do
-    if grep -Eq '^kernel([[:space:]]|$)' "$ks" 2>/dev/null; then
-        ok "$(basename "$ks") explicitly installs the kernel"
+    variant="$(basename "$ks" .ks)"
+    for package in kernel kernel-core kernel-modules-core kernel-modules; do
+        if grep -Fxq "$package" "$ks" 2>/dev/null; then
+            ok "$variant explicitly installs $package"
+        else
+            fail "$variant does not explicitly install $package"
+        fi
+    done
+    if grep -Fq 'missing bootable kernel in live installroot' "$ks" 2>/dev/null; then
+        ok "$variant rejects an installroot without a bootable kernel"
     else
-        fail "$(basename "$ks") does not explicitly install the kernel"
+        fail "$variant does not validate the installed kernel"
     fi
 done
 
@@ -109,6 +118,13 @@ for ks in "$HERE/kickstart/fedora-pop.ks" \
 done
 
 # 11. Cinnamon must create the LightDM drop-in directory before writing into it.
+for package in lightdm lightdm-gtk xorg-x11-server-Xorg; do
+    if grep -Fxq "$package" "$HERE/kickstart/fedora-pop-cinnamon.ks" 2>/dev/null; then
+        ok "Cinnamon explicitly installs $package"
+    else
+        fail "Cinnamon does not explicitly install $package"
+    fi
+done
 if awk '
     /^[[:space:]]*mkdir -p \/etc\/lightdm\/lightdm\.conf\.d$/ { mkdir_line = NR }
     /^[[:space:]]*cat > \/etc\/lightdm\/lightdm\.conf\.d\/50-pop-desktop\.conf/ {

@@ -64,7 +64,11 @@ mokutil
 # pollcdrom) that 99-liveos.conf requests; without it dracut cannot build the
 # live initramfs and the ISO has no initrd0.img.
 dracut-live
+# Explicit boot kernel and modules, not merely headers or development files.
 kernel
+kernel-core
+kernel-modules-core
+kernel-modules
 
 # Installer (Anaconda) — REQUIRED so the live ISO can actually install to disk.
 # livecd-creator does NOT pull these in automatically; without them the image
@@ -81,6 +85,9 @@ grub2-pc
 grub2-pc-modules
 
 # Core desktop / Cinnamon
+lightdm
+lightdm-gtk
+xorg-x11-server-Xorg
 cinnamon
 cinnamon-control-center
 cinnamon-desktop
@@ -578,7 +585,11 @@ echo "[fedora-pop-cinnamon] plymouth default theme -> fedora-pop"
 # the chroot, so /boot ends up with vmlinuz but no initramfs, and livecd-creator
 # only copies an existing initramfs into the ISO. Build it here with the live
 # modules (dmsquash-live/livenet/pollcdrom come from 99-liveos.conf).
-KVER=$(basename "$(ls -d /usr/lib/modules/*/ 2>/dev/null | head -1)")
+KVER=$(find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | sort -V | tail -1)
+if [ -z "$KVER" ] || { [ ! -s "/usr/lib/modules/$KVER/vmlinuz" ] && [ ! -s "/boot/vmlinuz-$KVER" ]; }; then
+    echo "[fedora-pop-cinnamon] ERROR: missing bootable kernel in live installroot" >&2
+    exit 1
+fi
 echo "[fedora-pop-cinnamon] initramfs KVER=${KVER:-<none>}"
 # ALWAYS regenerate the initramfs. A pre-existing /boot/initramfs-$KVER.img (from
 # the kernel package) already contains the default Plymouth config + spinner
@@ -586,10 +597,6 @@ echo "[fedora-pop-cinnamon] initramfs KVER=${KVER:-<none>}"
 # initramfs never got the fedora-pop theme -> early boot showed the default
 # splash. Force a rebuild so plymouthd.conf (Theme=fedora-pop) and the theme
 # assets are baked into the initramfs, then self-verify.
-if [ -z "$KVER" ]; then
-    echo "[fedora-pop-cinnamon] ERROR: no installed kernel under /usr/lib/modules" >&2
-    exit 1
-fi
 mkdir -p /var/tmp
 if ! TMPDIR=/var/tmp dracut -f "/boot/initramfs-$KVER.img" "$KVER" \
     > /var/log/fp-dracut.log 2>&1; then
@@ -661,6 +668,7 @@ chown -R pop:pop /home/pop 2>/dev/null || true
 # Live session has NO password: auto-login as pop + passwordless sudo so the
 # desktop and the Anaconda installer work without credentials. (The installed
 # system is unaffected — Anaconda creates the real user with a real password.)
+rpm -q lightdm lightdm-gtk xorg-x11-server-Xorg
 mkdir -p /etc/lightdm/lightdm.conf.d
 cat > /etc/lightdm/lightdm.conf.d/50-pop-desktop.conf <<'LIGHTDM'
 [Seat:*]
