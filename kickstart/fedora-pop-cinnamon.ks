@@ -27,13 +27,13 @@ rootpw --iscrypted --lock
 user --name=pop --groups=wheel
 
 # ---- Filesystem ----
-# `part /` gives the installroot a dedicated 12 GiB ext4 image (the container's
-# /var/tmp is too small). --flat-squashfs then squashes that root filesystem
+# `part /` gives the live installroot a 24 GiB ext4 image. The 12 GiB image
+# exhausted space during the Fedora 45 RPM transaction. --flat-squashfs squashes the root filesystem
 # directly into /LiveOS/squashfs.img (no nested rootfs.img), which is what the
 # live initramfs (dracut-live) expects in order to boot.
 zerombr
 clearpart --all --initlabel
-part / --fstype=ext4 --size=12288
+part / --fstype=ext4 --size=24576
 
 # ---- Repositories ----
 # Match the Fedora 45 container repos ($releasever expands to 45).
