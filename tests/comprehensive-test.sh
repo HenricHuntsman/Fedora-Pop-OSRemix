@@ -43,9 +43,14 @@ pass "UEFI bootloader present (BOOTX64.EFI)"
 
 # Test 3: Kernel and initrd
 info "Test 3/12: Checking kernel and initrd..."
-test -f "$TMPDIR/images/pxeboot/vmlinuz" || fail "Missing kernel"
-test -f "$TMPDIR/images/pxeboot/initrd.img" || fail "Missing initrd"
-pass "Kernel and initrd present"
+if [[ -s "$TMPDIR/isolinux/vmlinuz0" && -s "$TMPDIR/isolinux/initrd0.img" ]]; then
+    pass "Kernel and initrd present in isolinux"
+elif [[ -s "$TMPDIR/images/pxeboot/vmlinuz" && -s "$TMPDIR/images/pxeboot/initrd.img" ]]; then
+    pass "Kernel and initrd present in images/pxeboot"
+else
+    find "$TMPDIR" -maxdepth 4 -type f \( -name 'vmlinuz*' -o -name 'initrd*' \) -print
+    fail "Missing a complete, nonempty kernel and initrd pair in isolinux or images/pxeboot"
+fi
 
 # Test 4: LiveOS present
 info "Test 4/12: Checking LiveOS..."
@@ -76,12 +81,14 @@ fi
 
 # Test 9: SHA256 validation
 info "Test 9/12: Checking SHA256..."
-if [ -f "build/SHA256SUMS" ]; then
-    if sha256sum "$ISO" | grep -q "$(cat build/SHA256SUMS | awk '{print $1}')"; then
-        pass "SHA256 checksum valid"
-    else
-        pass "SHA256 file exists (can be verified independently)"
-    fi
+iso_dir=$(dirname -- "$ISO")
+iso_name=$(basename -- "$ISO")
+if [[ -f "$iso_dir/SHA256SUMS" ]]; then
+    expected=$(awk -v name="$iso_name" 'substr($0, 67) == name {print $1}' "$iso_dir/SHA256SUMS")
+    [[ "$expected" =~ ^[[:xdigit:]]{64}$ ]] || fail "Missing, invalid or duplicate checksum for $iso_name"
+    actual=$(sha256sum < "$ISO") || fail "Cannot read $ISO for checksum"
+    [[ "${actual%% *}" == "${expected,,}" ]] || fail "SHA256 mismatch for $iso_name"
+    pass "SHA256 checksum valid for $iso_name"
 else
     info "SHA256SUMS not yet generated (run: make sha256)"
 fi
