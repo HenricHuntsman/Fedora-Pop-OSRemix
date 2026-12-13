@@ -13,6 +13,9 @@ if ! command -v podman >/dev/null 2>&1; then
     sudo apt-get install -y podman
 fi
 
+# Create the output directory as the caller so the checksum step can write to it.
+mkdir -p "$HERE/build"
+
 # Prefer rootful podman (loop devices required by livecd-creator).
 if [ "$(id -u)" -ne 0 ]; then
     exec sudo -E "$HERE/scripts/build-in-fedora.sh" "$VARIANT"
