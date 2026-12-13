@@ -90,6 +90,17 @@ for ks in "$HERE/kickstart/fedora-pop.ks" \
           "$HERE/kickstart/fedora-pop-kde.ks" \
           "$HERE/kickstart/fedora-pop-cinnamon.ks"; do
     variant="$(basename "$ks" .ks)"
+    if awk '
+        /^%post --erroronfail/ { post = 1 }
+        /^%end/ { post = 0 }
+        post && $0 == "export PATH=/usr/sbin:/usr/bin:/sbin:/bin" { exported = 1 }
+        post && /^if ! TMPDIR=.* dracut / { found = exported; exit }
+        END { exit !found }
+    ' "$ks"; then
+        ok "$variant exports PATH before dracut"
+    else
+        fail "$variant needs an exported PATH before dracut"
+    fi
     for package in kernel kernel-core kernel-modules-core kernel-modules; do
         if grep -Fxq "$package" "$ks" 2>/dev/null; then
             ok "$variant explicitly installs $package"
