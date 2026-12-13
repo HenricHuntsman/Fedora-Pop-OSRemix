@@ -76,12 +76,14 @@ fi
 
 # Test 9: SHA256 validation
 info "Test 9/12: Checking SHA256..."
-if [ -f "build/SHA256SUMS" ]; then
-    if sha256sum "$ISO" | grep -q "$(cat build/SHA256SUMS | awk '{print $1}')"; then
-        pass "SHA256 checksum valid"
-    else
-        pass "SHA256 file exists (can be verified independently)"
-    fi
+iso_dir=$(dirname -- "$ISO")
+iso_name=$(basename -- "$ISO")
+if [[ -f "$iso_dir/SHA256SUMS" ]]; then
+    expected=$(awk -v name="$iso_name" 'substr($0, 67) == name {print $1}' "$iso_dir/SHA256SUMS")
+    [[ "$expected" =~ ^[[:xdigit:]]{64}$ ]] || fail "Missing, invalid or duplicate checksum for $iso_name"
+    actual=$(sha256sum < "$ISO") || fail "Cannot read $ISO for checksum"
+    [[ "${actual%% *}" == "${expected,,}" ]] || fail "SHA256 mismatch for $iso_name"
+    pass "SHA256 checksum valid for $iso_name"
 else
     info "SHA256SUMS not yet generated (run: make sha256)"
 fi
