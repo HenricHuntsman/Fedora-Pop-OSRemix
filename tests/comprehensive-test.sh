@@ -43,9 +43,14 @@ pass "UEFI bootloader present (BOOTX64.EFI)"
 
 # Test 3: Kernel and initrd
 info "Test 3/12: Checking kernel and initrd..."
-test -f "$TMPDIR/images/pxeboot/vmlinuz" || fail "Missing kernel"
-test -f "$TMPDIR/images/pxeboot/initrd.img" || fail "Missing initrd"
-pass "Kernel and initrd present"
+if [[ -s "$TMPDIR/isolinux/vmlinuz0" && -s "$TMPDIR/isolinux/initrd0.img" ]]; then
+    pass "Kernel and initrd present in isolinux"
+elif [[ -s "$TMPDIR/images/pxeboot/vmlinuz" && -s "$TMPDIR/images/pxeboot/initrd.img" ]]; then
+    pass "Kernel and initrd present in images/pxeboot"
+else
+    find "$TMPDIR" -maxdepth 4 -type f \( -name 'vmlinuz*' -o -name 'initrd*' \) -print
+    fail "Missing a complete, nonempty kernel and initrd pair in isolinux or images/pxeboot"
+fi
 
 # Test 4: LiveOS present
 info "Test 4/12: Checking LiveOS..."
