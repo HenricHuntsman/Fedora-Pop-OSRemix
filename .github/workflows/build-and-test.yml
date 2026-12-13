@@ -85,6 +85,7 @@ jobs:
 
     - name: Run comprehensive tests (${{ matrix.variant }})
       run: |
+        test -s build/SHA256SUMS
         for iso in build/Fedora-Pop-*.iso; do
           bash tests/comprehensive-test.sh "$iso"
         done
