@@ -607,7 +607,14 @@ echo "[fedora-pop] initramfs KVER=${KVER:-<none>}"
 # splash. Force a rebuild so plymouthd.conf (Theme=fedora-pop) and the theme
 # assets are baked into the initramfs, then self-verify.
 mkdir -p /var/tmp
-if ! TMPDIR=/var/tmp dracut -f "/boot/initramfs-$KVER.img" "$KVER" \
+dracut_tmp=/var/tmp
+# livecd-creator mounts its workspace-backed package cache here.
+if mountpoint -q /var/cache/dnf; then
+    dracut_tmp=/var/cache/dnf
+fi
+df -h /boot "$dracut_tmp"
+df -i /boot "$dracut_tmp"
+if ! TMPDIR="$dracut_tmp" dracut -f "/boot/initramfs-$KVER.img" "$KVER" \
     > /var/log/fp-dracut.log 2>&1; then
     cat /var/log/fp-dracut.log >&2
     exit 1
