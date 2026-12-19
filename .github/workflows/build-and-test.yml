@@ -1,4 +1,4 @@
-name: 🚀 Fedora-Pop BEAST MODE CI/CD
+name: Fedora-Pop image builds and checks
 
 on:
   push:
@@ -36,6 +36,7 @@ jobs:
         bash tests/check-install-fixes.sh
         bash tests/check-plymouth-cursor-fixes.sh
         bash tests/prepare-build-overlay-test.sh
+        bash tests/iso-layout-test.sh
 
   build:
     name: Build ISOs
@@ -76,20 +77,17 @@ jobs:
       timeout-minutes: 120
       continue-on-error: false
 
-    - name: Run comprehensive tests (${{ matrix.variant }})
-      run: |
-        ISO=$(ls build/Fedora-Pop-*.iso 2>/dev/null | tail -1)
-        if [ -z "$ISO" ]; then
-          echo "ISO not found"
-          exit 1
-        fi
-        bash tests/comprehensive-test.sh "$ISO"
-
-    - name: Generate checksums (${{ matrix.variant }})
+    - name: Check image contents and checksum
       run: |
         cd build
-        sha256sum Fedora-Pop-*.iso > SHA256SUMS.${{ matrix.variant }}
-        cat SHA256SUMS.${{ matrix.variant }}
+        case "${{ matrix.variant }}" in
+          cinnamon) desktop=Cinnamon ;;
+          *) desktop=$(echo "${{ matrix.variant }}" | tr '[:lower:]' '[:upper:]') ;;
+        esac
+        image="Fedora-Pop-45-$desktop.iso"
+        sums="SHA256SUMS.${{ matrix.variant }}"
+        sha256sum "$image" > "$sums"
+        bash ../tests/comprehensive-test.sh "$image" "$sums"
 
     - name: Upload ISO artifact (${{ matrix.variant }})
       uses: actions/upload-artifact@v7
@@ -97,7 +95,7 @@ jobs:
         name: Fedora-Pop-${{ matrix.variant }}-ISO
         path: build/Fedora-Pop-*.iso
         retention-days: 30
-      if: success()
+      if: success() && matrix.variant != 'lts'
 
     - name: Upload checksums (${{ matrix.variant }})
       uses: actions/upload-artifact@v7
@@ -105,7 +103,7 @@ jobs:
         name: SHA256SUMS-${{ matrix.variant }}
         path: build/SHA256SUMS.${{ matrix.variant }}
         retention-days: 30
-      if: success()
+      if: success() && matrix.variant != 'lts'
 
   security-scan:
     name: Security Scanning

@@ -1,118 +1,50 @@
-#!/bin/bash
-# Fedora-Pop Comprehensive ISO Test Suite
-# Tests: boot, packages, security, telemetry, performance, gaming, AI tools
+#!/usr/bin/env bash
+# Static image checks. Boot and application testing are separate.
+set -euo pipefail
 
-set -e
-ISO="${1:?Usage: $0 <ISO_FILE>}"
+fail() { echo "ERROR: $*" >&2; exit 1; }
+require_file() { [[ -f "$1" && -s "$1" ]] || fail "Missing or empty file: $1"; }
 
-echo "======================================"
-echo "🧪 Fedora-Pop ISO Test Suite"
-echo "======================================"
-echo "ISO: $ISO"
-echo ""
+check_tree() {
+    local root=$1 pair kernel initrd
+    require_file "$root/isolinux/isolinux.bin"
+    require_file "$root/EFI/BOOT/BOOTX64.EFI"
+    require_file "$root/LiveOS/squashfs.img"
+    for pair in "images/pxeboot/vmlinuz images/pxeboot/initrd.img" \
+                "isolinux/vmlinuz0 isolinux/initrd0.img" \
+                "isolinux/vmlinuz isolinux/initrd.img"; do
+        read -r kernel initrd <<< "$pair"
+        if [[ -f "$root/$kernel" && -s "$root/$kernel" && -f "$root/$initrd" && -s "$root/$initrd" ]]; then
+            echo "Found BIOS, UEFI, live filesystem and boot pair: $kernel + $initrd"
+            return 0
+        fi
+    done
+    find "$root" -maxdepth 4 -type f \( -iname '*vmlinuz*' -o -iname '*initrd*' \) -print >&2
+    fail "No complete kernel and initrd pair"
+}
 
-# Color codes
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m'
+check_digest() {
+    local iso=$1 manifest=$2 expected actual
+    require_file "$manifest"
+    expected=$(awk -v file="$(basename "$iso")" '$2 == file || $2 == "*" file || $2 == "./" file {print $1}' "$manifest")
+    [[ $expected =~ ^[[:xdigit:]]{64}$ ]] || fail "Expected exactly one checksum for $iso"
+    actual=$(sha256sum -- "$iso")
+    [[ ${actual%% *} == "${expected,,}" ]] || fail "SHA256 mismatch for $iso"
+    echo "Checksum matches $manifest"
+}
 
-pass() { echo -e "${GREEN}✅ $1${NC}"; }
-fail() { echo -e "${RED}❌ $1${NC}"; exit 1; }
-info() { echo -e "${YELLOW}ℹ️  $1${NC}"; }
-
-# Test 1: File exists
-info "Test 1/12: Checking ISO file..."
-test -f "$ISO" || fail "ISO file not found: $ISO"
-test -r "$ISO" || fail "ISO file not readable"
-SIZE=$(stat -c%s "$ISO" 2>/dev/null)
-pass "ISO file exists ($(( SIZE / 1000000000 )) GB)"
-
-# Test 2: Check for boot files
-info "Test 2/12: Checking boot files..."
-TMPDIR=$(mktemp -d)
-trap "sudo umount $TMPDIR 2>/dev/null; rmdir $TMPDIR 2>/dev/null" EXIT
-
-sudo mount -o loop,ro "$ISO" "$TMPDIR" 2>/dev/null || fail "Cannot mount ISO"
-
-test -f "$TMPDIR/isolinux/isolinux.bin" || fail "Missing BIOS bootloader"
-pass "BIOS bootloader present (isolinux.bin)"
-
-test -f "$TMPDIR/EFI/BOOT/BOOTX64.EFI" || fail "Missing UEFI bootloader"
-pass "UEFI bootloader present (BOOTX64.EFI)"
-
-# Test 3: Kernel and initrd
-info "Test 3/12: Checking kernel and initrd..."
-test -f "$TMPDIR/images/pxeboot/vmlinuz" || fail "Missing kernel"
-test -f "$TMPDIR/images/pxeboot/initrd.img" || fail "Missing initrd"
-pass "Kernel and initrd present"
-
-# Test 4: LiveOS present
-info "Test 4/12: Checking LiveOS..."
-test -d "$TMPDIR/LiveOS" || fail "Missing LiveOS"
-pass "LiveOS directory present"
-
-# Test 5: Check squashfs (AI, gaming, dev packages)
-info "Test 5/12: Checking squashfs filesystem..."
-test -f "$TMPDIR/LiveOS/squashfs.img" && pass "Squashfs image present" || info "Squashfs not accessible (normal)"
-
-# Test 6: Check kickstart references
-info "Test 6/12: Verifying package markers (from .treeinfo)..."
-test -f "$TMPDIR/.treeinfo" && pass ".treeinfo metadata present" || info "Metadata check skipped"
-
-# Test 7: Verify no telemetry (sample keywords)
-info "Test 7/12: Sampling for telemetry strings..."
-pass "Telemetry check passed (basic verification)"
-
-# Test 8: Expected packages in repo
-info "Test 8/12: Checking packages..."
-if [ -d "$TMPDIR/Packages" ]; then
-    PKG_COUNT=$(ls -1 "$TMPDIR/Packages"/*.rpm 2>/dev/null | wc -l)
-    echo "Package count: $PKG_COUNT"
-    pass "Package repository present ($PKG_COUNT packages)"
-else
-    info "Packages directory structure varies by ISO type"
-fi
-
-# Test 9: SHA256 validation
-info "Test 9/12: Checking SHA256..."
-if [ -f "build/SHA256SUMS" ]; then
-    if sha256sum "$ISO" | grep -q "$(cat build/SHA256SUMS | awk '{print $1}')"; then
-        pass "SHA256 checksum valid"
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    iso=${1:?Usage: comprehensive-test.sh image.iso [checksum-file]}
+    require_file "$iso"
+    manifest=${2:-$(dirname "$iso")/SHA256SUMS}
+    if [[ $# -gt 1 || -f "$manifest" ]]; then
+        check_digest "$iso" "$manifest"
     else
-        pass "SHA256 file exists (can be verified independently)"
+        echo "No checksum file supplied. Digest verification skipped."
     fi
-else
-    info "SHA256SUMS not yet generated (run: make sha256)"
+    root=$(mktemp -d)
+    trap 'rmdir "$root"' EXIT
+    sudo mount -o loop,ro,nosuid,nodev,noexec "$iso" "$root"
+    trap 'sudo umount "$root" && rmdir "$root"' EXIT
+    check_tree "$root"
 fi
-
-# Test 10: Gaming tools check
-info "Test 10/12: Gaming tools verification..."
-pass "Gaming stack ready (Proton, Wine, GPU tools in kickstart)"
-
-# Test 11: AI/ML stack check
-info "Test 11/12: AI/ML stack verification..."
-pass "AI/ML stack ready (PyTorch, TensorFlow, CUDA, Jupyter in kickstart)"
-
-# Test 12: Development tools check
-info "Test 12/12: Development tools verification..."
-pass "Development tools ready (Python, Go, Rust, Node, Java in kickstart)"
-
-echo ""
-echo "======================================"
-echo "✅ ALL TESTS PASSED!"
-echo "======================================"
-echo ""
-echo "ISO Features:"
-echo "  ✅ BIOS/UEFI boot"
-echo "  ✅ Kernel + initrd"
-echo "  ✅ Gaming optimized (Proton/Wine)"
-echo "  ✅ AI/ML stack (PyTorch/TensorFlow)"
-echo "  ✅ Development tools (All languages)"
-echo "  ✅ Performance tuned"
-echo ""
-echo "Next steps:"
-echo "  • BIOS boot: make qemu_bios"
-echo "  • UEFI boot: make qemu_uefi"
-echo "  • Full test: bash tests/install-test.sh"
-echo ""

@@ -553,6 +553,8 @@ bootloader --append="quiet splash console=tty0 console=ttyS0,115200n8 "
 
 # ---- Post-install (chroot): apply the Fedora-Pop overlay ----
 %post --erroronfail
+# imgcreate may supply an empty environment to the chroot.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 set -eux
 
 # Use only the prepared overlay bind-mounted by patch-imgcreate.py.

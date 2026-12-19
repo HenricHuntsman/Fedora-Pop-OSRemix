@@ -456,7 +456,9 @@ bluez-tools
 # ════════════════════════════════════════════════════════════════
 # POST-INSTALL SCRIPT: LTS-Specific Configuration
 # ════════════════════════════════════════════════════════════════
-%post --logfile=/var/log/fedora-pop-lts-post.log
+%post --erroronfail --logfile=/var/log/fedora-pop-lts-post.log
+# imgcreate may supply an empty environment to the chroot.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 set -e
 set -x
@@ -557,7 +559,7 @@ fs.suid_dumpable = 0
 kernel.kexec_load_disabled = 1
 EOF
 
-sysctl -p /etc/sysctl.d/99-fedora-pop-lts.conf || true
+# Let systemd-sysctl apply the image settings at boot, outside the build host.
 
 # ---- FIPS Mode Support (Optional, Enterprise) ----
 # FIPS is not enabled by default but support is available
@@ -680,6 +682,17 @@ For detailed migration and enterprise SLA information:
 For LTS support inquiries:
   support@fedora-pop.org
 EOF
+
+# Only consider kernels with a payload. Development headers can add empty module trees.
+KVER=$(find /usr/lib/modules -mindepth 2 -maxdepth 2 -name vmlinuz -size +0c -printf '%h\n' | sort -V | tail -n 1)
+KVER=${KVER##*/}
+if [ -z "$KVER" ]; then
+    echo "No installed live kernel found" >&2
+    exit 1
+fi
+mkdir -p /var/tmp /boot
+TMPDIR=/var/tmp dracut --no-hostonly --add dmsquash-live -f "/boot/initramfs-$KVER.img" "$KVER"
+test -s "/boot/initramfs-$KVER.img"
 
 # ---- Cleanup ----
 # Release the dnf cache so imgcreate can unmount install_root cleanly
