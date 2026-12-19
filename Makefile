@@ -7,7 +7,7 @@
 #   make build-lts    build LTS variant (enterprise edition)
 #   make qemu_bios    boot the GNOME ISO in BIOS mode
 #   make qemu_uefi    boot the GNOME ISO in UEFI mode (needs OVMF)
-#   make sha256       write build/SHA256SUMS for all variants
+#   make sha256       write build/SHA256SUMS for the three desktop images
 #   make clean        remove built ISOs (keeps the dnf cache)
 #   make distclean    remove ISOs and the cache
 #
@@ -57,17 +57,24 @@ qemu_uefi: $(ISO_GNOME)
 		-drive if=pflash,format=raw,readonly=on,file=$(OVMF_CODE) \
 		-drive if=pflash,format=raw,file=/tmp/OVMF_VARS.fd
 
-sha256: $(ISO_GNOME) $(ISO_KDE) $(ISO_CINNAMON) $(ISO_LTS)
-	@cd build && sha256sum $$(basename $(ISO_GNOME)) $$(basename $(ISO_KDE)) $$(basename $(ISO_CINNAMON)) $$(basename $(ISO_LTS)) > SHA256SUMS && cat SHA256SUMS
+# Match the images produced by "make all". LTS is a separate test build.
+DESKTOP_ISOS := $(ISO_GNOME) $(ISO_KDE) $(ISO_CINNAMON)
+.PHONY: verify-lts sha256-lts
 
-verify: $(ISO_GNOME) $(ISO_KDE) $(ISO_CINNAMON) $(ISO_LTS)
-	@tests/verify-iso.sh $(ISO_GNOME)
-	@tests/verify-iso.sh $(ISO_KDE)
-	@tests/verify-iso.sh $(ISO_CINNAMON)
-	@tests/verify-iso.sh $(ISO_LTS)
+sha256: $(DESKTOP_ISOS)
+	@cd build && sha256sum $(notdir $(DESKTOP_ISOS)) > SHA256SUMS && cat SHA256SUMS
+
+sha256-lts: $(ISO_LTS)
+	@cd build && sha256sum $(notdir $(ISO_LTS)) > SHA256SUMS-LTS && cat SHA256SUMS-LTS
+
+verify: $(DESKTOP_ISOS)
+	@set -e; for iso in $^; do tests/verify-iso.sh "$$iso"; done
+
+verify-lts: $(ISO_LTS)
+	@tests/verify-iso.sh "$<"
 
 clean:
-	rm -f build/*.iso build/SHA256SUMS
+	rm -f build/*.iso build/SHA256SUMS build/SHA256SUMS-LTS
 
 distclean: clean
 	rm -rf build/cache
