@@ -24,7 +24,11 @@ make verify
 
 The images and `SHA256SUMS` go in `build/`. Check a copied set with `sha256sum -c SHA256SUMS` from that directory. For a single image, run the [QEMU check](tests/verify-iso.sh) directly, for example `bash tests/verify-iso.sh build/Fedora-Pop-45-GNOME.iso`.
 
-The QEMU script uses screen colour counts to estimate boot progress. Inspect the desktop and installer manually before relying on an image. Reaching GRUB alone does not establish a working desktop.
+The QEMU check requires Python 3, QEMU x86-64, ImageMagick and OVMF. Set `OVMF_CODE` and `OVMF_VARS` if your firmware paths differ from the defaults under `/usr/share/OVMF`. Set `WAIT` to the number of seconds before each capture. The default is 90 seconds per firmware mode.
+
+Each invocation saves a new folder under `build/verify/` with a JSON report, BIOS and UEFI screenshots when available, serial logs and QEMU diagnostics. The latest completed report is also available at `build/verify-report.json`. Look at the screenshots and test the installer manually. Colour counts alone cannot distinguish a live desktop from a splash or error screen.
+
+Run `python3 tests/test_verify_iso.py` to test the evidence collector with simulated QEMU responses. The [firmware check](.github/workflows/boot-verifier.yml) uses an empty disc to exercise capture on real QEMU. Only a separate run with the built ISO can test Fedora startup.
 
 The [LTS configuration](docs/LTS-VARIANT.md) is a separate development build with a test password hash. Keep it out of public releases. Its targets are `make build-lts`, `make sha256-lts` and `make verify-lts`.
 
