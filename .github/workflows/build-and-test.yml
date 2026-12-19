@@ -37,6 +37,7 @@ jobs:
         bash tests/check-plymouth-cursor-fixes.sh
         bash tests/prepare-build-overlay-test.sh
         bash tests/iso-layout-test.sh
+        bash tests/build-output-test.sh
 
   build:
     name: Build ISOs
@@ -79,6 +80,7 @@ jobs:
 
     - name: Check image contents and checksum
       run: |
+        set -euo pipefail
         cd build
         case "${{ matrix.variant }}" in
           cinnamon) desktop=Cinnamon ;;
@@ -86,7 +88,8 @@ jobs:
         esac
         image="Fedora-Pop-45-$desktop.iso"
         sums="SHA256SUMS.${{ matrix.variant }}"
-        sha256sum "$image" > "$sums"
+        test -s "$image"
+        sha256sum -- "$image" > "$sums"
         bash ../tests/comprehensive-test.sh "$image" "$sums"
 
     - name: Upload ISO artifact (${{ matrix.variant }})
